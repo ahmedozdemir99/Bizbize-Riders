@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
+import {ArrowLeft,ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
 import {api,type Rider,type Session} from '../services/pilot';
 
 type Thread={id:string;name:string;preview:string;mine:boolean;createdAt:string;unread:boolean};
@@ -11,7 +11,7 @@ const timestamp=(iso:string)=>{
  return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
 };
 
-export function PilotInbox({session,onSelect,onRecent}:{session:Session;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
+export function PilotInbox({session,visible,onBack,onSelect,onRecent}:{session:Session;visible:boolean;onBack:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
  const [threads,setThreads]=useState<Thread[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState(false);
@@ -32,21 +32,23 @@ export function PilotInbox({session,onSelect,onRecent}:{session:Session;onSelect
   document.addEventListener('visibilitychange',load);
   return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
  },[session,retry,onRecent]);
+ if(!visible)return null;
  const filter=query.trim().toLocaleLowerCase('tr-TR');
- const visible=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
+ const matching=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
  return <section className="riders-bay" aria-label="Sohbetler">
-  <div className="mb-3 flex items-center gap-2.5"><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
+  <div className="mb-3 flex items-center gap-2.5">
+    <button type="button" className="riders-chat-head-button" aria-label="Ana sayfaya dön" onClick={onBack}><ArrowLeft size={19} aria-hidden="true"/></button><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
     <div><p className="riders-bay-caption">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>
   </div>
   {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
     <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>}
-  {loading?<p className="text-sm text-[#d3c7bc]" role="status">Sohbetler yükleniyor…</p>:!visible.length?
+  {loading?<p className="text-sm text-[#d3c7bc]" role="status">Sohbetler yükleniyor…</p>:!matching.length?
    <div className="rounded-xl border border-dashed border-[#5a3d2a] px-3 py-4">
     <p className="text-sm text-[#d3c7bc]">{error?'Sohbet listesi alınamadı.':filter?'Bu isimle sohbet bulunamadı.':'Henüz sohbet yok. Yeni sohbet düğmesinden bir sürücü seç.'}</p>
     {error&&<button type="button" className="riders-bay-control mt-2" onClick={()=>setRetry(n=>n+1)}>Tekrar dene</button>}
    </div>:
-   <ul aria-label="Son sohbetler" className="space-y-2">{visible.map(thread=><li key={thread.id}>
+   <ul aria-label="Son sohbetler" className="space-y-2">{matching.map(thread=><li key={thread.id}>
     <button type="button" aria-label={thread.name+(thread.unread?' · Okunmamış':'')} className="riders-roster-row riders-rider-row w-full" onClick={()=>onSelect(thread)}>
       <span className="riders-roster-emblem" aria-hidden="true">{Array.from(thread.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
       <span className="min-w-0 flex-1"><strong className="block truncate">{thread.name}</strong><span className="block truncate text-xs font-normal text-[#d3c7bc]">{thread.mine?'Sen: ':''}{thread.preview}</span></span>

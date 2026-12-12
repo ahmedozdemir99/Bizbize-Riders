@@ -110,7 +110,7 @@ export default function Pilot() {
   const [historyOpen,setHistoryOpen] = useState(false);
   const [groupsOpen,setGroupsOpen]=useState(false);
   const [pickerOpen,setPickerOpen]=useState(false);
-  const [homeView,setHomeView]=useState<'chats'|'cockpit'>('chats');
+  const [homeView,setHomeView]=useState<'garage'|'chats'|'cockpit'>('garage');
   const [incoming,setIncoming] = useState<Call | null>(null);
   useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);setPickerOpen(false);}},[incoming]);
   const [active,setActive] = useState<Call | null>(null);
@@ -472,7 +472,7 @@ export default function Pilot() {
   const stalePeerLocation=!!peerLocation&&Date.now()-Date.parse(peerLocation.updatedAt)>40_000;
 
   usePilotReadReceipts(session,peerId,messageList,messages,!!peer&&!pushOpen&&!historyOpen&&!groupsOpen&&!showPanel&&!ringingCall);
-  function navigate(view:RiderView){
+  function navigate(view:RiderView|'garage'){
     setPushOpen(false);
     if(view==='calls'){setGroupsOpen(false);setHistoryOpen(true);return;}
     if(view==='groups'){setHistoryOpen(false);setGroupsOpen(true);return;}
@@ -482,7 +482,7 @@ export default function Pilot() {
   return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className={`mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6 ${session&&!peer?'riders-dock-space':''}`}>
       {!peer&&<header className="riders-pilot-header flex items-center gap-2 rounded-2xl border border-[#332b26] px-3 py-2.5 sm:gap-3 sm:px-4">
-        <BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>
+        {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}
         <div className="min-w-0 flex-1"><h1 className="truncate text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="text-xs text-[#d3c7bc]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
         {session&&<><button type="button" aria-label="Arama geçmişi" className="p-2 rounded-lg border border-[#645044]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#645044]" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#645044]" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
       </header>}
@@ -501,7 +501,7 @@ export default function Pilot() {
         <button className="biker-btn w-full rounded-xl bg-[#a43812] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
-        {!peer&&homeView==='chats'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} recent={recentRiders} onRecent={openRider}/>}
+        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} recent={recentRiders} onRecent={openRider}/>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#332b26] bg-[#151413] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#d3c7bc]">Bildirimler</p>
@@ -522,7 +522,8 @@ export default function Pilot() {
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#645044] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        {!peer?(homeView==='chats'?<PilotInbox key={session.user.id} session={session} onSelect={openRider} onRecent={setRecentRiders}/>:null):<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
+        {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onSelect={openRider} onRecent={setRecentRiders}/>}
+        {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
           <header className="riders-chat-head">
             <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>{setHomeView('chats');select('');}}><ArrowLeft size={20}/></button>
             <span className="riders-chat-avatar" aria-hidden="true">{Array.from(peer.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
@@ -570,14 +571,14 @@ export default function Pilot() {
               if(peerRef.current===target)setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);
             }}/>
         </section>}
-        <div className="mt-3" hidden={!!peer}>
+        <div className="mt-3" hidden={!!peer||homeView==='chats'}>
           <PilotRideTools onDraft={text=>{
             setRideSummaryDraft(text);
             setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
           }}/>
         </div>
-        {!peer&&homeView==='chats'&&<PilotNewChatButton onClick={()=>setPickerOpen(true)}/>}
-        {!peer&&<PilotBottomNav view={groupsOpen?'groups':historyOpen?'calls':homeView} onChange={navigate}/>}
+        {!peer&&homeView!=='cockpit'&&<PilotNewChatButton onClick={()=>setPickerOpen(true)}/>}
+        {!peer&&<PilotBottomNav view={groupsOpen?'groups':historyOpen?'calls':homeView==='garage'?undefined:homeView} onChange={navigate}/>}
       </>}
     </div>
   </main>;
