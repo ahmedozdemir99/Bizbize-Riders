@@ -99,6 +99,7 @@ async function launchWorkerFixture(){
   await b.getByRole('textbox',{name:'Mesaj'}).fill('Aldım.');
   await b.getByRole('button',{name:'Gönder'}).click();
   await a.getByText('Aldım.',{exact:true}).waitFor();
+  await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
   await a.getByRole('button',{name:'Konum paylaş',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
   await a.getByRole('button',{name:'Konumu gönder'}).click();
@@ -108,7 +109,8 @@ async function launchWorkerFixture(){
   assert.equal(locationUrl.hostname,'www.google.com');
   assert.equal(locationUrl.searchParams.get('query'),'41.01234,39.76543');
   if(worker){
-   await a.getByRole('button',{name:'Canlı konum paylaş',exact:true}).click();
+   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
+   await a.getByRole('button',{name:'Canlı konum',exact:true}).click();
    await a.getByRole('button',{name:'15 dakika paylaş',exact:true}).click();
    const liveAside=b.getByRole('complementary',{name:'Paylaşılan canlı konum'});
    await liveAside.getByRole('link',{name:'Google Maps’te aç'}).waitFor();
@@ -117,7 +119,10 @@ async function launchWorkerFixture(){
   }
 
   if(worker){
-   await a.getByLabel('Dosya seç').setInputFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
+   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
+   const chooseFile=a.waitForEvent('filechooser');
+   await a.getByRole('button',{name:'Dosya seç',exact:true}).click();
+   await (await chooseFile).setFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
    await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
    await b.getByRole('button',{name:'rota.pdf',exact:true}).click();
    const fileLink=b.getByRole('link',{name:'İndir',exact:true});

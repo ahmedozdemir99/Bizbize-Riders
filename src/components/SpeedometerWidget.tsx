@@ -319,7 +319,8 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
     setIsTracking(true);
     setElapsedSec(0);
     setDistanceMeters(0);
-    setMaxSpeed(demo ? 42 : speed);
+    setMaxSpeed(demo ? 42 : cockpit ? 0 : speed);
+    if(cockpit&&!demo){setSpeed(0);lastFixRef.current=null;}
     if (demo) {
       setSpeed(38);
     }
@@ -385,8 +386,7 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
 
     setIsTracking(false);
     setIsDemoMode(false);
-    setElapsedSec(0);
-    setDistanceMeters(0);
+    if(!cockpit){setElapsedSec(0);setDistanceMeters(0);}
     setShowZeroWarningModal(false);
   };
 

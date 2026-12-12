@@ -1,11 +1,13 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {ExternalLink,MapPin,Radio,Square} from 'lucide-react';
 
 export const LIVE_LOCATION_SECONDS = 15 * 60;
 const updateEveryMs=12000;
 export type LivePoint={latitude:number;longitude:number;accuracy:number|null};
 export type LiveGrant={id:string;expiresAt:string};
+export type PilotLiveLocationHandle={openConsent:()=>void};
 type Props={
+  ref?:Ref<PilotLiveLocationHandle>;compact?:boolean;onActiveChange?:(active:boolean)=>void;
   /** Server time and participant access are authoritative. */
   onStart:(point:LivePoint)=>Promise<LiveGrant>;
   onUpdate:(id:string,point:LivePoint)=>Promise<void>;
@@ -42,7 +44,7 @@ function sample(position:GeolocationPosition):LivePoint|null {
 const control='inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#645044] px-3 py-2 text-sm disabled:opacity-50';
 const confirmControl='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
-export function PilotLiveLocation({onStart,onUpdate,onStop,disabled=false}:Props) {
+export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUpdate,onStop,disabled=false}:Props) {
   const [state,setState]=useState<State>('idle');
   const [point,setPoint]=useState<LivePoint|null>(null);
   const [notice,setNotice]=useState('');
@@ -154,9 +156,20 @@ export function PilotLiveLocation({onStart,onUpdate,onStop,disabled=false}:Props
       if(current.current)void end(current.current,'',false);
     };
   },[]);
+  const controlsActive=state!=='idle';
+  useEffect(()=>{onActiveChange?.(controlsActive);},[controlsActive,onActiveChange]);
   useEffect(()=>{
-    if(disabled&&current.current)void end(current.current,'Canlı konum paylaşımı durdu.');
-  },[disabled]);
+    if(!compact||state!=='idle'||!notice)return;
+    const timer=window.setTimeout(()=>setNotice(''),7000);
+    return ()=>window.clearTimeout(timer);
+  },[compact,state,notice]);
+  useImperativeHandle(ref,()=>({
+    openConsent(){
+      if(disabled||state!=='idle')return;
+      if(!available){setNotice('Canlı konum bu tarayıcıda kullanılamıyor.');return;}
+      setNotice('');setState('consent');
+    },
+  }));
 
   function start() {
     if(!available||disabled||state!=='consent'||current.current)return;
@@ -167,10 +180,11 @@ export function PilotLiveLocation({onStart,onUpdate,onStop,disabled=false}:Props
     try{watch(run);}catch{void end(run,'Bu cihazda konum izni alınamadı.');}
   }
 
-  return <section aria-label="Canlı konum" className="space-y-2 rounded-xl border border-[#332b26] bg-[#151413] p-3 text-zinc-100">
-    {state==='idle'&&<button type="button" disabled={disabled||!available} className={control}
+  if(compact&&state==='idle'&&!notice)return null;
+  return <section aria-label="Canlı konum" className="shrink-0 space-y-2 rounded-xl border border-[#332b26] bg-[#151413] p-3 text-zinc-100">
+    {!compact&&state==='idle'&&<button type="button" disabled={disabled||!available} className={control}
       onClick={()=>{setNotice('');setState('consent');}}><MapPin size={17} aria-hidden="true"/>Canlı konum paylaş</button>}
-    {state==='idle'&&!available&&<p className="text-xs text-[#d3c7bc]">Canlı konum bu tarayıcıda kullanılamıyor.</p>}
+    {!compact&&state==='idle'&&!available&&<p className="text-xs text-[#d3c7bc]">Canlı konum bu tarayıcıda kullanılamıyor.</p>}
     {state==='consent'&&<>
       <p className="text-sm">Konumun yalnızca bu sohbette, uygulama açıkken ve en fazla 15 dakika paylaşılır. İstediğin an durdurabilirsin.</p>
       <div className="flex flex-wrap gap-2">

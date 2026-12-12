@@ -1,8 +1,10 @@
-import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {useEffect,useImperativeHandle,useRef,useState,type ChangeEvent,type Ref} from 'react';
 import {FileUp,Mic,Send,Square,X} from 'lucide-react';
 
 type Candidate={file:File;voice:boolean;preview?:string};
+export type PilotMediaHandle={chooseFile:()=>void;startVoice:()=>void};
 type Props={
+  ref?:Ref<PilotMediaHandle>;compact?:boolean;onActiveChange?:(active:boolean)=>void;
   /** Resolve only after a successful upload; reject to keep the local draft. */
   onSend:(file:File,kind:'voice'|'file')=>Promise<void>;
   disabled?:boolean;accept?:string;maxBytes?:number;maxRecordingSeconds?:number;
@@ -10,10 +12,12 @@ type Props={
 type Capture={recorder:MediaRecorder;stream:MediaStream;chunks:Blob[];bytes:number;cancelled:boolean};
 const formats=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
 const supported='image/jpeg,image/png,image/webp,video/mp4,audio/mp4,audio/mpeg,audio/webm,audio/ogg,application/pdf';
+export const pilotVoiceAvailable=()=>typeof window!=='undefined'&&window.isSecureContext&&
+  typeof window.MediaRecorder==='function'&&!!navigator.mediaDevices?.getUserMedia;
 const stopTracks=(stream:MediaStream)=>stream.getTracks().forEach(track=>track.stop());
 const sizeLabel=(bytes:number)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:1}).format(bytes/(1024*1024))+' MB';
 
-export function PilotMediaComposer({onSend,disabled=false,accept=supported,maxBytes=8*1024*1024,maxRecordingSeconds=30}:Props) {
+export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disabled=false,accept=supported,maxBytes=8*1024*1024,maxRecordingSeconds=30}:Props) {
   const limit=Math.min(120,Math.max(5,Math.trunc(maxRecordingSeconds)||30));
   const [draft,setDraft]=useState<Candidate|null>(null);
   const [state,setState]=useState<'ready'|'permission'|'recording'|'finishing'|'sending'>('ready');
@@ -26,8 +30,14 @@ export function PilotMediaComposer({onSend,disabled=false,accept=supported,maxBy
   const sending=useRef(false);
   const preview=useRef<string|null>(null);
   const timers=useRef<{clock?:number;end?:number}>({});
-  const canRecord=typeof window!=='undefined'&&window.isSecureContext&&
-    typeof window.MediaRecorder==='function'&&!!navigator.mediaDevices?.getUserMedia;
+  const picker=useRef<HTMLInputElement>(null);
+  const canRecord=pilotVoiceAvailable();
+  const active=state!=='ready'||!!draft;
+  useEffect(()=>{onActiveChange?.(active);},[active,onActiveChange]);
+  useImperativeHandle(ref,()=>({
+    chooseFile(){if(!disabled&&!active)picker.current?.click();},
+    startVoice(){void start();},
+  }));
 
   function clearTimers(){
     window.clearInterval(timers.current.clock);window.clearTimeout(timers.current.end);timers.current={};
@@ -125,8 +135,10 @@ export function PilotMediaComposer({onSend,disabled=false,accept=supported,maxBy
   const cancel=()=>{cancelCapture();setState('ready');setElapsed(0);setError('');};
   const button='inline-flex min-h-11 items-center gap-2 rounded-xl border border-zinc-700 px-3 py-2 text-sm disabled:opacity-50';
   const accent='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
-  return <div className="space-y-2 border-t border-zinc-800 px-2 py-2">
-    {state==='ready'&&!draft&&<div className="flex flex-wrap gap-2">
+  return <>
+    {compact&&<input ref={picker} type="file" hidden aria-label="Dosya seç" disabled={disabled} accept={accept} onChange={choose}/>}
+    {(!compact||active||error)&&<div className="shrink-0 space-y-2 border-t border-zinc-800 px-2 py-2">
+    {!compact&&state==='ready'&&!draft&&<div className="flex flex-wrap gap-2">
       <label className={button+' cursor-pointer focus-within:outline-2 focus-within:outline-offset-2'}>
         <FileUp size={17} aria-hidden="true"/>Dosya seç
         <input type="file" className="sr-only" aria-label="Dosya seç" disabled={disabled} accept={accept} onChange={choose}/>
@@ -154,6 +166,8 @@ export function PilotMediaComposer({onSend,disabled=false,accept=supported,maxBy
         </button>
       </div>
     </section>}
-    {error&&<p role="status" className="text-sm text-orange-200">{error}</p>}
-  </div>;
+    {error&&<div className="flex items-center gap-2"><p role="status" className="flex-1 text-sm text-orange-200">{error}</p>
+      {compact&&!draft&&<button type="button" aria-label="Dosya ve ses uyarısını kapat" onClick={()=>setError('')} className={button}><X size={16}/></button>}</div>}
+  </div>}
+  </>;
 }

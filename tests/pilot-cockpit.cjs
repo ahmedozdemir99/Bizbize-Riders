@@ -36,7 +36,7 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert(await p.evaluate(()=>window.__counts.clear>0));
   await p.getByRole('button',{name:'Deniz',exact:true}).click();
   await p.getByRole('log',{name:'Sohbet mesajları'}).waitFor();
-  if(process.env.RIDERS_ASSERT_NO_CHAT_COCKPIT)assert.equal(await cockpit.count(),0);
+  if(process.env.RIDERS_ASSERT_NO_CHAT_COCKPIT)assert.equal(await cockpit.isVisible(),false);
   await context.close();console.log('PASS cockpit',width);
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

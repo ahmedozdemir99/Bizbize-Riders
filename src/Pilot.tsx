@@ -1,14 +1,14 @@
-import { PilotLiveLocation,PilotGoogleMapsLink } from './components/PilotLiveLocation';
+import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
 import {usePilotReadReceipts} from './hooks/usePilotReadReceipts';
 import type {DirectReaction} from '../shared/directReactions';
 import { PilotContactDirectory } from './components/PilotContactDirectory';
 import { PilotGarage } from './components/PilotGarage';
 import { PilotAttachment } from './components/PilotAttachment';
-import { PilotMediaComposer } from './components/PilotMediaComposer';
+import { PilotChatComposer } from './components/PilotChatComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Settings, History, LogOut, Phone, PhoneOff, Send, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
+import { ArrowLeft, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, mapForPilotLocation, type PilotLocation } from './services/pilotLocation';
 import { PilotBackupArchive } from './components/PilotBackupArchive';
@@ -90,6 +90,7 @@ export default function Pilot() {
   const [peerId,setPeerId] = useState('');
   const [messages,setMessages] = useState<Message[]>([]);
   const [draft,setDraft] = useState('');
+  const [rideSummaryDraft,setRideSummaryDraft]=useState('');
   const [replyDraft,setReplyDraft]=useState<{peer:string;message:Message}|null>(null);
   const messageList=useRef<HTMLDivElement>(null);
   const [locationPreview,setLocationPreview]=useState<{target:string;location:PilotLocation}|null>(null);
@@ -335,7 +336,7 @@ export default function Pilot() {
     await hangUp();
     await disablePilotPush(session).catch(()=>{});
     await api('/session',session,'DELETE').catch(()=>{});
-    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setPeerId('');setMessages([]);setDraft('');setNotice('');setPushOpen(false);pending.current=[];
+    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);pending.current=[];
     busyRef.current=false;setBusy('');
   }
 
@@ -445,7 +446,15 @@ export default function Pilot() {
     conversation(peerId).catch(()=>{});
   },[peerId,session]);
 
-  const select=(id:string)=>{setReplyDraft(null);setLocationPreview(null);setMessages([]);setDraft('');setPeerId(id);setNotice('');};
+  const select=(id:string)=>{
+    setReplyDraft(null);setLocationPreview(null);setMessages([]);setPeerId(id);
+    const prepared=id?rideSummaryDraft:'';
+    setDraft(prepared);
+    if(prepared){
+      setRideSummaryDraft('');
+      setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');
+    }else setNotice('');
+  };
   const ringingCall=incoming&&!active&&!connecting?incoming:null;
   const showPanel=connecting||active;
   const showingCall=active??incoming;
@@ -519,20 +528,23 @@ export default function Pilot() {
             <div ref={bottom}/>
           </div>
           {locationPreview?.target===peerId&&<div className="flex flex-wrap items-center gap-2 border-t border-[#332b26] px-3 py-2"><p className="mr-auto text-sm">Şu anki konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p><button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#645044] px-3 text-sm">Vazgeç</button><button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target).then(sent=>{if(sent)setLocationPreview(null);});}} className="min-h-11 rounded-lg bg-[#a43812] px-3 text-sm">Konumu gönder</button></div>}
-          {!showPanel&&!ringingCall&&<PilotLiveLocation key={'live:'+peer.id} disabled={!!busy}
-            onStart={async point=>(await api<{location:LiveRow}>('/live-location',session,'POST',{peerId:peer.id,...point})).location}
-            onUpdate={async (id,point)=>{await api('/live-location/'+encodeURIComponent(id),session,'PATCH',point);}}
-            onStop={async id=>{await api('/live-location/'+encodeURIComponent(id),session,'DELETE');}}/>}
-          {!showPanel&&!ringingCall&&<PilotMediaComposer key={peer.id} maxBytes={fileLimit} accept={fileTypes} disabled={!!busy} onSend={async file=>{
-            const target=peer.id;
-            const message=await uploadAttachment(file,target,session);
-            if(peerRef.current===target)setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);
-          }}/> }
           {replyDraft?.peer===peerId&&<PilotReplyDraft message={replyDraft.message} selfId={session.user.id} peerName={peer.name} onCancel={()=>setReplyDraft(null)}/>}
-          <form className="flex items-center gap-2 border-t border-[#332b26] p-2" onSubmit={send}><button type="button" disabled={locating||!!busy} className="min-h-11 rounded-xl border border-[#645044] px-3 disabled:opacity-50" aria-label="Konum paylaş" onClick={locate}><MapPin size={18}/></button><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-[#a43812] p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
+          <PilotChatComposer key={peer.id} draft={draft} onDraft={setDraft} onSubmit={send} busy={!!busy} toolsDisabled={!!showPanel||!!ringingCall}
+            locating={locating} onStaticLocation={locate} maxBytes={fileLimit} accept={fileTypes}
+            onLiveStart={async point=>(await api<{location:LiveRow}>('/live-location',session,'POST',{peerId:peer.id,...point})).location}
+            onLiveUpdate={async (id,point)=>{await api('/live-location/'+encodeURIComponent(id),session,'PATCH',point);}}
+            onLiveStop={async id=>{await api('/live-location/'+encodeURIComponent(id),session,'DELETE');}}
+            onFile={async file=>{
+              const target=peer.id;
+              const message=await uploadAttachment(file,target,session);
+              if(peerRef.current===target)setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);
+            }}/>
         </section>}
-        <div className="mt-3">
-        <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
+        <div className="mt-3" hidden={!!peer}>
+          <PilotRideTools onDraft={text=>{
+            setRideSummaryDraft(text);
+            setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
+          }}/>
         </div>
       </>}
     </div>
