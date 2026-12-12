@@ -11,7 +11,7 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
     Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(){throw new Error('GPS should not be read');},watchPosition(){throw new Error('GPS should not be read');}}});
    });
    await page.route('https://riders.example.invalid/v1/**',r=>r.fulfill({json:{peers:[],messages:[],calls:[],threads:[],recent:[]},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type'}}));
-   let geoCount=0, routeCount=0, weatherCount=0, fail=false;
+   let geoCount=0, routeCount=0, weatherCount=0, fail=false, mode='caution';
    const places={Trabzon:[39.72,41.0,'Trabzon'],Of:[40.27,40.94,'Trabzon'],Rize:[40.52,41.02,'Rize']};
    await page.route('https://geocoding-api.open-meteo.com/v1/search?**',r=>{
     geoCount++;
@@ -35,7 +35,14 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
     const hour=Math.floor(Date.now()/3600000)*3600;
     const fixture={time:Array.from({length:12},(_,i)=>hour+i*3600)};
     for(const [name,num] of Object.entries({temperature_2m:12,wind_speed_10m:28,wind_gusts_10m:51,precipitation_probability:65,precipitation:0.5,weather_code:80}))fixture[name]=Array(12).fill(num);
-    return r.fulfill({json:nums.map(()=>({hourly:fixture}))});
+    return r.fulfill({json:nums.map(lon=>{
+      if(mode==='caution')return {hourly:fixture};
+      const clean={time:fixture.time};
+      for(const [name,num] of Object.entries({temperature_2m:15,wind_speed_10m:12,wind_gusts_10m:20,precipitation_probability:10,precipitation:0,weather_code:1})){
+        clean[name]=Array(12).fill(mode==='avoid'&&name==='wind_gusts_10m'&&lon==='40.2700'?64:mode==='unknown'&&name==='wind_gusts_10m'&&lon==='40.2700'?null:num);
+      }
+      return {hourly:clean};
+    })});
    });
    await page.goto(url);
    const card=page.getByRole('article',{name:'Güzergâh hava tahmini'});
@@ -47,12 +54,23 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
    await card.getByLabel('Çıkış saati').selectOption('3');
    await card.getByRole('button',{name:'Güzergâhı kontrol et'}).click();
    await card.getByText('Of, Trabzon',{exact:true}).waitFor();
-   await card.getByText('Güçlü rüzgâr hamlesi',{exact:false}).waitFor();
+   const verdict=card.getByRole('group',{name:'Motosiklet için hava değerlendirmesi'});
+   await verdict.getByText('Dikkat',{exact:true}).waitFor();
+   await card.getByText('Güçlü rüzgâr hamlesi',{exact:false}).first().waitFor();
    await card.getByText('Bu bir hava tahminidir',{exact:false}).waitFor();
    assert.deepEqual([geoCount,routeCount,weatherCount],[3,1,1]);
    assert(await card.getByText('28 km/sa · hamle 51 km/sa',{exact:false}).count()>0);
    assert(await card.getByText('Yağış %65 · 0,5 mm',{exact:false}).count()>0);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const calc=card.getByRole('button',{name:'Güzergâhı kontrol et'});
+   for(const [next,label] of [['avoid','Uygun değil'],['unknown','Veri yetersiz'],['favorable','Hava açısından uygun görünüyor']]){
+    mode=next;
+    await calc.click();
+    await verdict.getByText(label,{exact:true}).waitFor();
+    if(next==='avoid')await card.getByRole('listitem').filter({hasText:'Of, Trabzon'}).getByText('Çok güçlü rüzgâr',{exact:false}).waitFor();
+   }
+   await card.getByLabel('Çıkış saati').selectOption('1');
+   await verdict.waitFor({state:'hidden'});
    fail=true;
    await card.getByRole('button',{name:'Güzergâhı kontrol et'}).click();
    await card.getByRole('alert').getByText('Hizmete şu anda ulaşılamıyor',{exact:false}).waitFor();

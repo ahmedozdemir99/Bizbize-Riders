@@ -90,3 +90,26 @@ export function weatherLabel(code:number|null){
  if(code>0)return 'Bulutlu';
  return 'Açık';
 }
+
+export type RideWeatherLevel='avoid'|'caution'|'unknown'|'favorable';
+export type RideWeatherRisk={level:RideWeatherLevel; reasons:string[]; incomplete:boolean};
+export function assessRideWeather(r:RouteReading):RideWeatherRisk{
+ const code=r.code??-1;
+ const forecastWet=(r.precipitation??0)>=0.2||(code>=51&&code<=86)||(r.rainChance??0)>=50;
+ const incomplete=[r.temperature,r.wind,r.gust,r.precipitation,r.rainChance,r.code].some(v=>v===null);
+ const avoid:string[]=[], caution:string[]=[];
+ // Conservative app rules for planning, not measured road conditions or official limits.
+ if(code>=95)avoid.push('Gök gürültülü sağanak');
+ if([56,57,66,67].includes(code))avoid.push('Donan yağış');
+ if((code>=71&&code<=77)||code===85||code===86)avoid.push('Kar');
+ if((r.temperature??Infinity)<=0&&forecastWet)avoid.push('Buzlanma riski');
+ if((r.gust??0)>=60||(r.wind??0)>=45)avoid.push('Çok güçlü rüzgâr');
+ else if((r.gust??0)>=40||(r.wind??0)>=25)caution.push('Güçlü rüzgâr hamlesi');
+ if(code===65||code===82||(r.precipitation??0)>=7.5)avoid.push('Kuvvetli yağış');
+ else if(forecastWet)caution.push('Yağış veya ıslak zemin riski');
+ if(code===45||code===48)caution.push('Sis ve düşük görüş riski');
+ if(!avoid.includes('Buzlanma riski')&&(r.temperature??Infinity)<=3)caution.push('Don riski');
+ if(avoid.length)return{level:'avoid',reasons:[...avoid,...caution],incomplete};
+ if(caution.length)return{level:'caution',reasons:caution,incomplete};
+ return{level:incomplete?'unknown':'favorable',reasons:[],incomplete};
+}
