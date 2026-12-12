@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin } from 'lucide-react';
+import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, mapForPilotLocation, type PilotLocation } from './services/pilotLocation';
+import { PilotBackupArchive } from './components/PilotBackupArchive';
 import { PilotRideGroups } from './components/PilotRideGroups';
 import { PilotCallHistory } from './components/PilotCallHistory';
 import { BrandLogo } from './components/BrandLogo';
@@ -95,6 +96,8 @@ export default function Pilot() {
   const [connecting,setConnecting] = useState(false);
   const [media,setMedia] = useState<{local?:MediaStream;remote?:MediaStream}>({});
   const [callStatus,setCallStatus] = useState('');
+  const [muted,setMuted]=useState(false);
+  const [cameraOff,setCameraOff]=useState(false);
   const rtc = useRef<Connected | null>(null);
   const peerRef = useRef(peerId); peerRef.current = peerId;
   const seenCall = useRef(new Set<string>());
@@ -116,7 +119,7 @@ export default function Pilot() {
     rtc.current = null;
     live?.pc.close();
     live?.local.getTracks().forEach(track=>track.stop());
-    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false); }
+    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setMuted(false);setCameraOff(false); }
   }
 
   useEffect(() => {
@@ -236,7 +239,10 @@ export default function Pilot() {
     try {
       if(invite && !isLiveInvite(invite))throw new PilotError(409,'expired');
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('No media');
-      const local=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'});
+      // The browser applies only supported ideal capture constraints. Local preview stays muted.
+      const local=await navigator.mediaDevices.getUserMedia({audio:{
+        echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},channelCount:{ideal:1}
+      },video:kind==='video'});
       const pc=new RTCPeerConnection(rtcConfig());
       live={pc,local,candidates:[],signalIds:new Set(),call:invite??null};rtc.current=live;
       const own=live;
@@ -449,9 +455,12 @@ export default function Pilot() {
           {media.local&&<div className={showingCall?.kind==='video'?'my-2 grid grid-cols-2 overflow-hidden rounded-lg bg-black':'h-0 overflow-hidden'}><video ref={remoteMedia} autoPlay playsInline aria-label="Karşı taraf"/><video ref={localMedia} autoPlay muted playsInline aria-label="Kameran"/></div>}
           <div className="mt-3 flex flex-wrap gap-2">
           <button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" disabled={connecting} onClick={()=>void hangUp()}>{buttonText(<PhoneOff size={17}/>,'Aramayı kapat')}</button>
+          {media.local&&<button type="button" aria-label={muted?'Mikrofonu aç':'Mikrofonu kapat'} aria-pressed={muted} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3" onClick={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}>{muted?<MicOff size={17}/>:<Mic size={17}/>}<span>{muted?'Mikrofon kapalı':'Mikrofon açık'}</span></button>}
+          {media.local&&showingCall?.kind==='video'&&<button type="button" aria-label={cameraOff?'Kamerayı aç':'Kamerayı kapat'} aria-pressed={cameraOff} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3" onClick={()=>{const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}>{cameraOff?<VideoOff size={17}/>:<Video size={17}/>}<span>{cameraOff?'Kamera kapalı':'Kamera açık'}</span></button>}
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#3b5573] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
+        <PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/>
         <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
         {!peer?<section className="rounded-2xl border border-[#263954] bg-[#101a2d] p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
           {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{peers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-[#263954] bg-[#182640] px-4 py-3 text-left font-semibold break-words hover:border-[#4974a4]" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}

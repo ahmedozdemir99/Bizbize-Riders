@@ -120,6 +120,11 @@ async function launchWorkerFixture(){
   // Actual browser offer/answer and permission flow. This host isolates local UDP/mDNS,
   // so transport connectivity and media are intentionally not asserted in this test.
   await b.getByRole('button',{name:'Aramayı kapat'}).waitFor();
+  await b.getByRole('button',{name:'Mikrofonu kapat'}).click();
+  assert.equal(await b.getByRole('button',{name:'Mikrofonu aç'}).getAttribute('aria-pressed'),'true');
+  assert.equal(await b.getByLabel('Kameran').evaluate(el=>el.srcObject.getAudioTracks()[0].enabled),false);
+  await b.getByRole('button',{name:'Mikrofonu aç'}).click();
+  assert.equal(await b.getByLabel('Kameran').evaluate(el=>el.srcObject.getAudioTracks()[0].enabled),true);
   const connected=worker?await worker.call():calls[0];
   assert.equal(connected.status,'connected');
   assert(connected.offer.sdp&&connected.answer.sdp);
