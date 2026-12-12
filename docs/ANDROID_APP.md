@@ -31,3 +31,12 @@ gösterir. Hizmet hesabı ve imza anahtarları APK/GitHub'a konmaz.
 - Kullanıcıya yalnızca canlı doğrulamadan sonra imzalı APK veya mağaza
   sürümü verilmeli. Hedef kullanım iki telefonda da uygulamanın yüklenmesi
   ve Android bildirim izninin verilmesi; kullanıcıya yönetici paneli işi yok.
+
+## Karşı taraf iPhone ise
+iPhone'da Android APK değil, Safari'den ana ekrana eklenen aynı uygulamanın HTTPS
+web sürümü kullanılır. İki uç aynı güvenli Riders sunucusunu kullanır; Android
+FCM, iPhone ise Web Push alır. iPhone'da kapalı uygulamaya mesaj/arama bildirimi
+gelebilir ve dokununca ilgili ekran açılır; Safari web uygulaması CallKit arama
+ekranı veya WhatsApp gibi kilit ekranında çalma sözü vermez. Bu davranış için
+iOS uygulaması, APNs/PushKit, CallKit ve uygun Apple geliştirici üyeliği gerekir.
+Canlı iPhone ve Android testi tamamlanmadan kurulum bağlantısı dağıtılmaz.

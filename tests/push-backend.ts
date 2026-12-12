@@ -74,3 +74,29 @@ assert(!nativeRemoved);
 assert.equal((await nativeRequest('android-unsubscribe','good')).status,200);
 assert.deepEqual(await (await nativeRequest('android-status','good')).json(),{subscribed:false,userId:'owner'});
 console.log('PASS: Android-only credentials, exact native origin, authenticated token ownership and test alert contract');
+
+// Same authorized account can receive a single invitation on Android and in
+// the iPhone home-screen web app. The outbox selects a transport per device.
+{
+  const apple = {...subscription,id:'iphone',endpoint:'https://web.push.apple.com/endpoint'};
+  const android = {...nativeSubscription,user_id:'recipient'};
+  const sent=new Map<string,string>();
+  const account:PushRepository={...repo,
+    async dueDeliveries(){return [apple,android].filter(entry=>!sent.has(entry.id)).map(subscription=>({subscription,attempts:0}));},
+    async sent(_j,id){assert(!sent.has(id));sent.set(id,'sent');},
+    async pending(){return sent.size!==2;},
+    async finish(){assert.equal(sent.size,2);},
+  };
+  const paths=[];
+  await dispatchOne(account,async (target,notice,ttl)=>{
+    assert.equal(target.user_id,'recipient');
+    assert.equal(notice.type,'call');
+    assert.equal(notice.callId,'call1');
+    assert(ttl>0&&ttl<=45);
+    paths.push(target.transport==='fcm'?'android':'iphone-web');
+    return 201;
+  });
+  assert.deepEqual(paths,['iphone-web','android']);
+  await dispatchOne(account,async()=>{throw Error('A previously delivered alert cannot be sent again');});
+  console.log('PASS: Android FCM + iPhone Web Push dispatch and per-device deduplication');
+}
