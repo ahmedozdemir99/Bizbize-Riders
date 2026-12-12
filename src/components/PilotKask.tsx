@@ -1,3 +1,4 @@
+import {parseRidAppCommand,ridVoiceExamples,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
 import {RidFrog} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
@@ -13,11 +14,11 @@ type Recognition={
  onend:(()=>void)|null;start:()=>void;abort:()=>void;
 };
 const recognitionCtor=(): (new()=>Recognition)|undefined=>{const host=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return host.SpeechRecognition??host.webkitSpeechRecognition;};
-const example=['Yomra, Trabzon hava durumu','Trabzon → Rize','Trabzon → Of → Rize'];
+const example=['Kokpiti aç','Yomra, Trabzon hava durumu','Trabzon → Rize'];
 const control='grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl border border-[#566987] bg-[#223453] text-[#eaf3ff] hover:bg-[#324c73] focus-visible:outline-2 disabled:opacity-50';
 const sourceNote='Yer adları yalnızca hava/rota sorgusunda tahmin servislerine iletilir. Hava: Open-Meteo. Rota: FOSSGIS / OpenStreetMap.';
 
-export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:()=>void;lookup?:RidLookup;reference?:RidReferenceLookup}){
+export function PilotKask({open,onClose,lookup,reference,onCommand}:{open:boolean;onClose:()=>void;lookup?:RidLookup;reference?:RidReferenceLookup;onCommand?:(command:RidCommand)=>RidCommandResult}){
  const id=useId();
  const dialog=useRef<HTMLDialogElement>(null);
  const input=useRef<HTMLInputElement>(null);
@@ -64,6 +65,7 @@ export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:
    active.onresult=e=>{
     if(voice.current!==active)return;
     const text=Array.from(e.results).map(row=>row[0]?.transcript??'').join(' ').trim();
+    if(text&&!draft.trim()&&applyCommand(text)){voice.current=null;setListening(false);try{active.abort();}catch{};return;}
     if(text){setDraft(old=>(old.trim()?old.trimEnd()+' '+text:text).slice(0,250));setNotice('Metin hazır. Düzenleyip sorabilirsin.');}
     else setNotice('Ses anlaşılmadı. Tekrar deneyebilir veya yazabilirsin.');
    };
@@ -107,11 +109,23 @@ export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:
   }catch{if(ctl.current===controller)append('kask',ridReferenceUnavailable);}
   finally{clearTimeout(timer);if(ctl.current===controller){ctl.current=null;setBusy(false);}}
  }
+ function applyCommand(query:string){
+  if(!onCommand)return false;
+  const command=parseRidAppCommand(query);
+  if(!command)return false;
+  const result=onCommand(command);
+  setDraft('');
+  if(result.close)onClose();
+  else{append('user',query);append('kask',result.notice);}
+  return true;
+ }
  async function ask(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   const query=draft.trim();
   if(!query||ctl.current||listening)return;
-  setNotice('');append('user',query);setDraft('');
+  setNotice('');
+  if(applyCommand(query))return;
+  append('user',query);setDraft('');
   const intent=identifyKaskIntent(query);
   const inferred=topic==='auto'&&intent.type==='route'?'weather':topic==='auto'?inferRidTopic(query,lastTopic.current):topic;
   lastTopic.current=inferred;
@@ -168,7 +182,7 @@ export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:
   <div className="flex max-h-[90dvh] min-h-0 flex-col">
    <header className="flex items-center gap-2.5 border-b border-[#36465e] bg-[#1b2944] p-3">
     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#a4d991] bg-[#224c35]"><RidFrog size={30}/></span>
-    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Rid</h2><p className="text-xs text-[#c5d2e6]">Hava ve güzergâh yardımcısı</p></div>
+    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Rid</h2><p className="text-xs text-[#c5d2e6]">Uygulama komutları ve kaynaklı rehber</p></div>
     <button autoFocus type="button" className={control} aria-label="Rid’i kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
    </header>
    <nav aria-label="Rid konuları" className="flex shrink-0 flex-wrap gap-1 border-b border-[#344865] px-2.5 pb-1 pt-1.5">
@@ -201,6 +215,13 @@ export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:
    {(!draft.trim()&&((topic==='auto'&&lines.length===1)||topic!=='auto'))&&<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#30415c] px-3 pt-1.5">
     {(topic==='auto'?example:[topicConfig.example]).map(value=><button type="button" key={value} className="min-h-11 shrink-0 rounded-lg border border-[#566987] px-2 text-xs text-[#b8dcff]" onClick={()=>{setDraft(value);input.current?.focus();}}>{value}</button>)}
    </div>}
+   {!!onCommand&&<details className="mx-3 mt-1 shrink-0 rounded-lg border border-[#405a61] px-2">
+    <summary className="flex min-h-9 cursor-pointer items-center text-xs font-semibold text-[#c7eca8]">Uygulama komutları</summary>
+    <div className="flex flex-wrap gap-1.5 pb-2">
+     {ridVoiceExamples.map(value=><button type="button" key={value} className="min-h-9 rounded-lg border border-[#566987] px-2 text-xs text-[#b8dcff]"
+       onClick={()=>{setDraft(value);input.current?.focus();}}>{value}</button>)}
+    </div>
+   </details>}
    <div className="shrink-0 p-3">
     <p className="mb-1.5 text-xs leading-relaxed text-[#c5d2e6]">Yalnızca güvenle durduğunda kullan. {hasMic?'Mikrofonu açarsan tarayıcın sesi kendi ses tanıma servisine iletebilir.':'Bu tarayıcı ses tanımayı desteklemiyor; sorunu yazabilirsin.'}</p>
     <form onSubmit={ask} className="flex items-end gap-1.5">

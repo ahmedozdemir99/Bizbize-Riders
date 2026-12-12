@@ -1,3 +1,4 @@
+import {PilotRidButton} from './RidFrog';
 import {useEffect,useRef,useState} from 'react';
 import {History,Phone,Trash2,Video,X} from 'lucide-react';
 import {api,PilotError,type Session} from '../services/pilot';
@@ -14,7 +15,7 @@ const labels:Record<Entry['status'],string>={
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'});
 const historyPath='/call-history';
 
-export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>void}) {
+export function PilotCallHistory({session,onClose,onRid}:{session:Session;onClose:()=>void;onRid?:(target:HTMLButtonElement)=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const lifecycle=useRef(0);
   const mutation=useRef(false);
@@ -77,6 +78,7 @@ export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>
       <History className="mt-1 text-[#a5d4ff]" size={21} aria-hidden="true"/>
       <div className="min-w-0 flex-1"><h2 id="riders-call-history" className="text-lg font-semibold">Arama geçmişi</h2>
       <p className="text-xs text-[#c5d2e6]">Son 50 kayıt · yalnızca senin hesabında</p></div>
+      {onRid&&<PilotRidButton onOpen={onRid} disabled={working||!!selection}/>}
       <button type="button" onClick={onClose} disabled={working} autoFocus aria-label="Arama geçmişini kapat"
         className="rounded-lg border border-[#566987] p-2 disabled:opacity-50"><X size={18}/></button>
     </header>

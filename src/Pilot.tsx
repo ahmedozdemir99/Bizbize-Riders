@@ -1,3 +1,5 @@
+import {PilotRidButton} from './components/RidFrog';
+import {ridContactMatches,ridVoiceExamples,type RidCommand,type RidCommandResult} from './services/ridAppCommands';
 import {PilotSwipeQuote} from './components/PilotSwipeQuote';
 import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
@@ -21,7 +23,7 @@ import { PilotRouteWeather } from './components/PilotRouteWeather';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, type PilotLocation } from './services/pilotLocation';
 import { PilotBackupArchive } from './components/PilotBackupArchive';
-import { PilotRideGroups } from './components/PilotRideGroups';
+import { PilotRideGroups,type PilotGroupRidHandle } from './components/PilotRideGroups';
 import { PilotCallHistory } from './components/PilotCallHistory';
 import { BrandLogo } from './components/BrandLogo';
 import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
@@ -100,6 +102,10 @@ export default function Pilot() {
   const [draft,setDraft] = useState('');
   const [kaskOpen,setKaskOpen] = useState(false);
   const kaskTrigger=useRef<HTMLButtonElement>(null);
+  const ridReturn=useRef<HTMLButtonElement|null>(null);
+  const ridGroup=useRef<PilotGroupRidHandle>(null);
+  function openRid(target?:HTMLButtonElement){ridReturn.current=target??kaskTrigger.current;setKaskOpen(true);}
+  function closeRid(){setKaskOpen(false);const returnTo=ridReturn.current;requestAnimationFrame(()=>{if(returnTo?.isConnected)returnTo.focus();});}
   const [rideSummaryDraft,setRideSummaryDraft]=useState('');
   const [replyDraft,setReplyDraft]=useState<{peer:string;message:Message}|null>(null);
   const messageList=useRef<HTMLDivElement>(null);
@@ -532,6 +538,60 @@ export default function Pilot() {
     if(view==='groups'){setHistoryOpen(false);setGroupsOpen(true);return;}
     setHistoryOpen(false);setGroupsOpen(false);setHomeView(view);
   }
+  function executeRidCommand(command:RidCommand):RidCommandResult{
+    const close=(notice:string)=>{setNotice(notice);return {notice,close:true};};
+    if(!session||showPanel||ringingCall||busyRef.current)return {notice:'Devam eden işlem tamamlanınca bu komutu tekrar dene.'};
+    if(command.kind==='help')return {notice:'Şunları deneyebilirsin: '+ridVoiceExamples.join(' · ')+'. “Veli’yi ara” ilgili sohbeti hazırlar; aramak için düğmeye sen dokunursun.'};
+    if(command.kind==='blocked')return {notice:'Rid gönderme, silme, konum paylaşma veya arama işlemi yapmaz. İlgili düğmeyi sen kullanmalısın.'};
+    const grp=groupsOpen?ridGroup.current:null;
+    if(command.kind==='map'||command.kind==='road'||(command.kind==='draft'&&!command.name&&groupsOpen)){
+      if(command.kind==='map'&&grp?.openMap())return close('');
+      if(command.kind==='road'&&grp?.addAlert(command.id))return close('');
+      if(command.kind==='draft'&&grp?.addDraft(command.text))return close('');
+      if(command.kind==='map'&&!groupsOpen){
+        if(peer&&draft.trim())return {notice:'Önce açık sohbetteki taslağı tamamla; kaybolmaması için ekranı değiştirmedim.'};
+        if(peer)select('');
+        setPickerOpen(false);navigate('groups');return close('Harita için bir kortej seç.');
+      }
+      return {notice:'Bir kortej seçip tekrar dene. Kortejde bekleyen bir işlem varsa önce onu tamamla.'};
+    }
+    if(command.kind==='draft'&&!command.name){
+      if(!peer)return {notice:'Önce bir sohbet aç veya “Veli için mesaj yaz: Yola çıktım” gibi sürücünün adını söyle.'};
+      const combined=draft.trim()?draft.trimEnd()+' '+command.text:command.text;
+      if(combined.length>4000)return {notice:'Taslağa eklemek için mesajı biraz kısalt.'};
+      setDraft(combined);return close('Mesaj taslakta. Gönder’e dokunmadan paylaşılmaz.');
+    }
+    if(command.kind==='contact'||command.kind==='draft'){
+      const name=command.name??'';
+      const matches=ridContactMatches([...new Map([...recentRiders,...peers].map(entry=>[entry.id,entry])).values()],name);
+      if(matches.length!==1)return {notice:matches.length?'Birden fazla sürücü eşleşiyor. Tam adını söyle.':'Bu adla bir sürücü bulamadım. Sohbetteki tam adı söyle.'};
+      const rider=matches[0];
+      if((peer&&peer.id!==rider.id&&draft.trim())||grp?.pending())return {notice:'Önce açık sohbetteki taslağı tamamla; kaybolmaması için ekranı değiştirmedim.'};
+      setHistoryOpen(false);setGroupsOpen(false);setPushOpen(false);setRouteOpen(false);
+      if(peer?.id!==rider.id)openRider(rider);
+      if(command.kind==='draft'){
+        const existing=peer?.id===rider.id?draft:rideSummaryDraft;
+        const combined=existing.trim()?existing.trimEnd()+' '+command.text:command.text;
+        if(combined.length>4000)return {notice:'Taslağa eklemek için mesajı biraz kısalt.'};
+        setDraft(combined);return close('Mesaj taslakta. Gönder’e dokunmadan paylaşılmaz.');
+      }
+      if(command.call)return close(rider.name+' ile '+(command.call==='video'?'görüntülü':'sesli')+' arama için sohbeti açtım. Arama düğmesine sen dokunursun.');
+      return close('');
+    }
+    if(command.kind==='screen'){
+      if((peer&&draft.trim())||grp?.pending())return {notice:'Önce açık sohbetteki taslağı tamamla; kaybolmaması için ekranı değiştirmedim.'};
+      if(peer)select('');
+      setPickerOpen(false);
+      if(command.screen==='settings'||command.screen==='forecast'||command.screen==='picker'){
+        navigate('garage');
+        if(command.screen==='settings')setPushOpen(true);
+        if(command.screen==='forecast')setRouteOpen(true);
+        if(command.screen==='picker')setPickerOpen(true);
+      }else navigate(command.screen);
+      return close('');
+    }
+    return {notice:'Komutu işlemedim. “Komutlar” yazarak örneklere bakabilirsin.'};
+  }
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
   return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className={`mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6 ${session&&!peer?'riders-dock-space':''}`}>
@@ -542,16 +602,16 @@ export default function Pilot() {
           <button ref={routeTrigger} type="button" className="riders-route-shortcut" title="Güzergâh hava tahmini" aria-label="Güzergâh hava tahmini" aria-expanded={routeOpen} aria-controls={routeOpen?'riders-route-forecast':undefined} onClick={()=>{setPushOpen(false);setRouteOpen(v=>!v);}}><Wind size={19} aria-hidden="true"/></button>
           <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#566987]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#566987]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#566987]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
-      {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={()=>{setKaskOpen(false);kaskTrigger.current?.focus();}}
+      {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={closeRid} onCommand={executeRidCommand}
         lookup={(section,signal)=>api('/rid/news?section='+encodeURIComponent(section),session,'GET',undefined,signal)}
         reference={async (query,signal)=>{
           const result=await api<{articles:{title:string;url:string;excerpt:string}[]}>('/rid/reference',session,'POST',{query},signal);
           return {items:result.articles.map(({title,url,excerpt})=>({title,url,extract:excerpt}))};
         }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
-      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select}/>}
-      {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
-      {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)}/>}
+      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid}/>}
+      {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)} onRid={openRid} ridHandle={ridGroup}/>}
+      {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8e4165] bg-[#101827] p-3 text-sm text-[#edf3ff]" role="status">{notice}</p>}
       {!session?<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
         <h2 className="text-2xl">Sürüşe katıl</h2>
@@ -564,7 +624,8 @@ export default function Pilot() {
         <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
-        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>setKaskOpen(true)}/>}
+        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>openRid()}/>}
+        {!peer&&homeView!=='garage'&&<div className="mb-2 flex justify-end"><PilotRidButton onOpen={openRid} disabled={!!showPanel||!!ringingCall} wide/></div>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#303c53] bg-[#101827] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#c5d2e6]">Bildirimler</p>
@@ -594,6 +655,7 @@ export default function Pilot() {
             <h2 className="min-w-0 flex-1 truncate text-lg">{peer.name}</h2>
             <button type="button" className="riders-chat-head-button" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={19}/></button>
             <button type="button" className="riders-chat-head-button" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={19}/></button>
+            <PilotRidButton onOpen={openRid} disabled={!!showPanel||!!ringingCall}/>
             <details className="riders-chat-options">
               <summary className="riders-chat-head-button" aria-label="Sohbet menüsü"><MoreVertical size={20}/></summary>
               <div className="riders-chat-flyout">

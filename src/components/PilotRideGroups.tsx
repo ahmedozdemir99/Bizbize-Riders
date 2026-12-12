@@ -1,7 +1,8 @@
+import {PilotRidButton} from './RidFrog';
 import {PilotSwipeQuote} from './PilotSwipeQuote';
 import {PilotGroupVoice,type RoadAlertId} from './PilotGroupVoice';
 import {PilotRideMeetup} from './PilotRideMeetup';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react';
 import {ArrowLeft,AlertTriangle,CloudRain,Coffee,OctagonAlert,MoreHorizontal,Plus,Reply,Route,Send,Gauge,Smile,Trash2,Users,X} from 'lucide-react';
 import {api,PilotError,type Rider,type Session} from '../services/pilot';
 
@@ -31,7 +32,9 @@ const roadAlerts=[
 const route='/ride-groups';
 const path=(id:string,action:string)=>route+'/'+encodeURIComponent(id)+'/'+action;
 
-export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:Rider[];onClose:()=>void}) {
+export type PilotGroupRidHandle={pending:()=>boolean;openMap:()=>boolean;addAlert:(id:RoadAlertId)=>boolean;addDraft:(text:string)=>boolean};
+export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session:Session;peers:Rider[];onClose:()=>void;
+  onRid?:(target:HTMLButtonElement)=>void;ridHandle?:Ref<PilotGroupRidHandle>}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const busyRef=useRef(false);
   const mutationRef=useRef(0);
@@ -119,17 +122,24 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     setDeleteArchived(null);setMapRequest(0);
     setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setReplyDraft(null);setGifDraft(null);setToolsMessage('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
-  function prepareRoadAlert(id:RoadAlertId){
-    if(busyRef.current)return;
-    if(gifDraft){setNotice('Önce seçili GIF’i gönder veya kaldır, sonra yol uyarısını seç.');return;}
-    const alert=roadAlerts.find(item=>item.id===id);
-    if(!alert)return;
-    const next=draft.trim()?draft.trimEnd()+' '+alert.text:alert.text;
-    if(next.length>4000){setNotice('Uyarıyı eklemek için mesajı biraz kısalt.');return;}
+  function prepareDraft(text:string){
+    if(!group||busyRef.current)return false;
+    if(gifDraft){setNotice('Önce seçili GIF’i gönder veya kaldır.');return false;}
+    const next=draft.trim()?draft.trimEnd()+' '+text:text;
+    if(next.length>4000){setNotice('Taslağa eklemek için mesajı biraz kısalt.');return false;}
     setNotice('');setDraft(next);
     if(roadAlertDetails.current)roadAlertDetails.current.open=false;
-    groupMessageField.current?.focus();
+    groupMessageField.current?.focus();return true;
   }
+  function prepareRoadAlert(id:RoadAlertId){
+    const alert=roadAlerts.find(item=>item.id===id);
+    return alert?prepareDraft(alert.text):false;
+  }
+  useImperativeHandle(ridHandle,()=>({
+    pending:()=>busyRef.current||!!draft.trim()||!!gifDraft||!!replyDraft,
+    openMap:()=>{if(!group||busyRef.current)return false;setMapRequest(n=>n+1);return true;},
+    addAlert:prepareRoadAlert,addDraft:prepareDraft,
+  }));
   async function act(work:()=>Promise<void>,error:string){
     if(busyRef.current)return;
     busyRef.current=true;mutationRef.current++;setBusy(true);setNotice('');
@@ -283,6 +293,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
       {group?<button type="button" onClick={()=>open(null)} className="rounded-lg border border-[#566987] p-2" aria-label="Kortej listesine dön"><ArrowLeft size={18}/></button>:<Users size={23} className="text-[#a5d4ff]" aria-hidden="true"/>}
       <div className="min-w-0 flex-1"><h2 id="pilot-groups-title" className="break-words text-lg font-semibold">{group?.name||'Kortejler'}</h2>
       <p className="text-xs text-[#c5d2e6]">{group?group.memberCount+' üye':'Yalnızca davetle katılım'}</p></div>
+      {onRid&&<PilotRidButton onOpen={onRid} disabled={busy}/>}
       <button type="button" autoFocus onClick={onClose} className="rounded-lg border border-[#566987] p-2" aria-label="Kortejleri kapat"><X size={18}/></button>
     </header>
     <div className="space-y-3 p-3">
@@ -365,7 +376,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             </button>)}
           </div>
         </details>
-        <PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>
+        {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Rid · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>}
         {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>
             <p className="truncate text-xs text-[#d3deef]">{quoteText(replyDraft.text)}</p></div>

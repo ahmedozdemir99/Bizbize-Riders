@@ -11,3 +11,11 @@ export function RidFrog({size=32,className}:{size?:number;className?:string}){
     <path d="M10.2 20h1.5m16.6 0h1.5" stroke="#7fb756" strokeWidth="1.7" strokeLinecap="round"/>
   </svg>;
 }
+
+export function PilotRidButton({onOpen,disabled,label='Rid sürüş asistanı',wide=false}:{
+  onOpen:(target:HTMLButtonElement)=>void;disabled?:boolean;label?:string;wide?:boolean;
+}){
+ return <button type="button" aria-label={label} title="Rid · Sesli komut" aria-haspopup="dialog" disabled={disabled}
+  className={'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#9acd83] bg-[#244a34] px-1.5 text-[#e7ffcd] hover:bg-[#315b3f] focus-visible:outline-2 disabled:opacity-45 '+(wide?'px-2.5 text-xs font-semibold':'')}
+  onClick={e=>onOpen(e.currentTarget)}><RidFrog size={24}/>{wide&&<span>Rid · Sesli komut</span>}</button>;
+}

@@ -124,7 +124,7 @@ async function launchWorkerFixture(){
   assert.equal(await share.getByRole('button',{name:'Emoji ve GIF',exact:true}).count(),0);
   await share.getByRole('button',{name:'Hazır mesaj',exact:true}).click();
   await a.getByRole('button',{name:'Biraz gecikeceğim',exact:true}).click();
-  assert.equal(await a.getByRole('textbox',{name:'Mesaj'}).inputValue(),'Biraz gecikeceğim.');
+  assert.equal(await a.getByRole('textbox',{name:'Mesaj'}).inputValue(),'⏳ Biraz gecikeceğim.');
   await a.getByRole('textbox',{name:'Mesaj'}).fill('');
   await a.getByRole('button',{name:'Emoji ve GIF',exact:true}).click();
   await a.getByRole('tab',{name:'Riders GIF',exact:true}).click();

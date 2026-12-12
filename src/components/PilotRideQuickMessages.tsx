@@ -1,18 +1,18 @@
 import {AlertTriangle,Check,Clock3,Coffee,CloudRain,Flag,Fuel,MapPin,Route,Users} from 'lucide-react';
 
 const templates=[
- {label:'Mola',text:'Mola verdim.',Icon:Coffee},
- {label:'Buluşma noktasına vardım',text:'Buluşma noktasına vardım.',Icon:MapPin},
- {label:'Yola çıktım',text:'Yola çıktım.',Icon:Flag},
- {label:'Biraz gecikeceğim',text:'Biraz gecikeceğim.',Icon:Clock3},
- {label:'Güzergâhı paylaşır mısın?',text:'Güzergâhı paylaşır mısın?',Icon:Route},
- {label:'Sizi bekliyorum',text:'Buluşma noktasında sizi bekliyorum.',Icon:Users},
- {label:'Yakıt molası',text:'Yakıt için duracağım.',Icon:Fuel},
- {label:'Varış noktasına ulaştım',text:'Varış noktasına ulaştım.',Icon:Check},
- {label:'Rota değişti',text:'Rota değişti, yeni güzergâhı konuşalım.',Icon:Route},
- {label:'Toplanalım',text:'Güvenli bir yerde durup tekrar toplanalım.',Icon:Users},
- {label:'Dikkat, yol kaygan',text:'Dikkat, yol kaygan olabilir.',Icon:CloudRain},
- {label:'Yolda tehlike var',text:'Yolda tehlike var. Lütfen dikkatli olun.',Icon:AlertTriangle},
+ {label:'Mola',text:'☕ Mola verdim.',Icon:Coffee},
+ {label:'Buluşma noktasına vardım',text:'📍 Buluşma noktasına vardım.',Icon:MapPin},
+ {label:'Yola çıktım',text:'🏍️ Yola çıktım.',Icon:Flag},
+ {label:'Biraz gecikeceğim',text:'⏳ Biraz gecikeceğim.',Icon:Clock3},
+ {label:'Güzergâhı paylaşır mısın?',text:'🗺️ Güzergâhı paylaşır mısın?',Icon:Route},
+ {label:'Sizi bekliyorum',text:'📍 Buluşma noktasında sizi bekliyorum.',Icon:Users},
+ {label:'Yakıt molası',text:'⛽ Yakıt için duracağım.',Icon:Fuel},
+ {label:'Varış noktasına ulaştım',text:'🏁 Varış noktasına ulaştım.',Icon:Check},
+ {label:'Rota değişti',text:'🔄 Rota değişti, yeni güzergâhı konuşalım.',Icon:Route},
+ {label:'Toplanalım',text:'👥 Güvenli bir yerde durup tekrar toplanalım.',Icon:Users},
+ {label:'Dikkat, yol kaygan',text:'⚠️ Dikkat, yol kaygan olabilir.',Icon:CloudRain},
+ {label:'Yolda tehlike var',text:'⚠️ Yolda tehlike var. Lütfen dikkatli olun.',Icon:AlertTriangle},
 ];
 
 export function PilotRideQuickMessages({draft,disabled=false,onChoose}:{
