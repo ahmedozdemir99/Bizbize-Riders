@@ -57,8 +57,10 @@ export function createProvider(env:PushEnv,fetcher=fetch):PushProvider {
         data:JSON.stringify(browserPayload(payload,s.address,env.APP_ORIGINS)),
         options:{ttl:Math.min(ttl,86400),urgency:payload.type==='call'?'high':'normal'},
       },{endpoint:s.address,expirationTime:null,keys:{p256dh:s.p256dh,auth:s.auth}},vapid);
-      const response=await fetcher(s.address,{...request,redirect:'error',signal:AbortSignal.timeout(4000)});
-      return response.status;
+      // Workers requires its fetch_redirect_error flag for redirect:'error'.
+      // Keep redirects disabled so delivery credentials never leave the approved host.
+      const response=await fetcher(s.address,{...request,redirect:'manual',signal:AbortSignal.timeout(4000)});
+      return response.status>=300&&response.status<400?502:response.status;
     },
   };
 }

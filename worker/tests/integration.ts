@@ -192,10 +192,10 @@ const event={type:'message',title:'BizBize Riders',body:'Yeni mesajınız var.',
 let webSent=false;
 const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey,VAPID_SUBJECT:'mailto:contact@example.test',APP_ORIGINS:'https://riders-pilot.test'},async (url,req)=>{
  assert.equal(url,bWeb);
+ assert.equal(req?.redirect,'manual');
  const headers=new Headers(req?.headers);
  assert.equal(headers.get('content-encoding'),'aes128gcm');
  assert.match(headers.get('authorization')||'',/^vapid /);
- assert.equal(req?.redirect,'error');
  assert.equal(headers.get('ttl'),'45');
  const packed=Buffer.from(await new Response(req?.body).arrayBuffer());
  const salt=packed.subarray(0,16),serverPublic=packed.subarray(21,21+packed[20]);
@@ -217,6 +217,12 @@ const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:
 });
 assert.equal((await realProvider.send({transport:'web',address:bWeb,...bWebSub.keys},event,45)),201);assert(webSent);
 console.log('PASS: actual RFC 8291 encryption, VAPID header and HTTPS fixed allowlist Apple Web Push request');
+const redirecting=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey,VAPID_SUBJECT:'mailto:contact@example.test'},async (url,req)=>{
+ assert.equal(url,bWeb);assert.equal(req?.redirect,'manual');
+ return new Response(null,{status:307,headers:{location:'https://example.test/never-follow'}});
+});
+assert.equal(await redirecting.send({transport:'web',address:bWeb,...bWebSub.keys},event,45),502);
+
 const denied=createNotifier(db,{status:{androidReady:false,publicKey},send:async()=>403});
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'subscribe',subscription:bWebSub}).then(r=>r[0]),200);
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'test',endpoint:bWeb}),[502,{error:'push_provider_auth',accepted:false}]);
