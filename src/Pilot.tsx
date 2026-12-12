@@ -525,7 +525,7 @@ export default function Pilot() {
         {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onSelect={openRider} onRecent={setRecentRiders}/>}
         {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
           <header className="riders-chat-head">
-            <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>{setHomeView('chats');select('');}}><ArrowLeft size={20}/></button>
+            <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={20}/></button>
             <span className="riders-chat-avatar" aria-hidden="true">{Array.from(peer.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
             <h2 className="min-w-0 flex-1 truncate text-lg">{peer.name}</h2>
             <button type="button" className="riders-chat-head-button" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={19}/></button>

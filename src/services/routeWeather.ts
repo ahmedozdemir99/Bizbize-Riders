@@ -1,0 +1,92 @@
+export type RoutePoint = {lat:number; lon:number; name:string};
+export type RouteReading = {
+  name:string; km:number; at:number; temperature:number|null; wind:number|null; gust:number|null;
+  rainChance:number|null; precipitation:number|null; code:number|null;
+};
+export type RouteForecast = {distanceKm:number; durationMinutes:number; readings:RouteReading[]};
+const GEOCODE='https://geocoding-api.open-meteo.com/v1/search';
+const FORECAST='https://api.open-meteo.com/v1/forecast';
+const ROUTE='https://routing.openstreetmap.de/routed-car/route/v1/driving/';
+type Pair=[number,number];
+let lastRouteRequest=0;
+const norm=(s:string)=>s.trim().toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const number=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?v:null;
+const rad=(a:number)=>a*Math.PI/180;
+const km=(a:Pair,b:Pair)=>{
+ const f=Math.sin(rad(b[1]-a[1])/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(rad(b[0]-a[0])/2)**2;
+ return 12742*Math.asin(Math.sqrt(Math.min(1,f)));
+};
+async function get(url:string, signal:AbortSignal){
+ const response=await fetch(url,{signal,credentials:'omit'});
+ if(!response.ok) throw new Error('Hizmete şu anda ulaşılamıyor. Biraz sonra tekrar dene.');
+ return response.json();
+}
+async function place(input:string,signal:AbortSignal):Promise<RoutePoint>{
+ const [city,province]=input.split(',').map(part=>part.trim());
+ const params=new URLSearchParams({name:city,count:'12',language:'tr',countryCode:'TR'});
+ const data=await get(GEOCODE+'?'+params,signal);
+ type Entry={name:string;admin1?:string;admin2?:string;country_code?:string;latitude:number;longitude:number};
+ const options:Entry[]=Array.isArray(data?.results)?data.results.filter((p:Entry)=>p&&typeof p.name==='string'&&number(p.latitude)!==null&&number(p.longitude)!==null&&p.country_code==='TR'):[];
+ const filtered=province?options.filter(p=>[p.admin1,p.admin2].some(x=>x&&norm(x)===norm(province))):options;
+ const winner=filtered.find(p=>norm(p.name)===norm(city))??filtered[0];
+ if(!winner) throw new Error('“'+input+'” bulunamadı. İlçe, il biçiminde yazmayı dene.');
+ return {lat:winner.latitude,lon:winner.longitude,name:winner.admin1&&norm(winner.admin1)!==norm(winner.name)?winner.name+', '+winner.admin1:winner.name};
+}
+function interpolate(line:Pair[],cumulative:number[],target:number):Pair{
+ const i=cumulative.findIndex(value=>value>=target);
+ if(i<=0)return line[i===0?0:line.length-1];
+ const part=(target-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
+ return [line[i-1][0]+part*(line[i][0]-line[i-1][0]),line[i-1][1]+part*(line[i][1]-line[i-1][1])];
+}
+export async function getRouteForecast(inputs:string[], start:number, signal:AbortSignal):Promise<RouteForecast>{
+ if(inputs.length<2||inputs.length>3||inputs.some(p=>p.trim().length<2||p.length>70)) throw new Error('Başlangıç ve varış için il veya ilçe gir.');
+ const points=await Promise.all(inputs.map(input=>place(input,signal)));
+ const coordinates=points.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';');
+ // The FOSSGIS public instance asks each client to stay under one request per second.
+ const wait=Math.max(0,1100-(Date.now()-lastRouteRequest));
+ if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+ signal.throwIfAborted();
+ lastRouteRequest=Date.now();
+ const route=await get(ROUTE+coordinates+'?overview=full&geometries=geojson&steps=false&generate_hints=false',signal);
+ const primary=route?.routes?.[0];
+ if(route?.code!=='Ok'||!primary||!Array.isArray(primary.geometry?.coordinates))throw new Error('Bu noktalar arasında bir kara yolu rotası bulunamadı.');
+ const line:Pair[]=primary.geometry.coordinates.filter((p:Pair)=>Array.isArray(p)&&number(p[0])!==null&&number(p[1])!==null);
+ const distance=number(primary.distance),seconds=number(primary.duration);
+ if(line.length<2||!distance||!seconds)throw new Error('Farklı bir başlangıç ve varış noktası seç.');
+ const cumulative=[0];
+ for(let i=1;i<line.length;i++) cumulative.push(cumulative[i-1]+km(line[i-1],line[i]));
+ const geometryLength=cumulative[cumulative.length-1];
+ const legs=Array.isArray(primary.legs)?primary.legs:[];
+ const stopKm=legs.length===2&&points.length===3?number(legs[0]?.distance):null;
+ const stopSeconds=legs.length===2&&points.length===3?number(legs[0]?.duration):null;
+ const via=(stopKm!==null&&stopSeconds!==null&&stopKm>0&&stopKm<distance)?{ratio:stopKm/distance,secs:stopSeconds,name:points[1].name,position:route.waypoints?.[1]?.location as Pair|undefined}:null;
+ const fractions=distance<30000?[0,.5,1]:distance<180000?[0,.25,.5,.75,1]:[0,1/6,2/6,3/6,4/6,5/6,1];
+ const samples=fractions.filter(f=>!via||f===0||f===1||Math.abs(via.ratio-f)>.055).map(ratio=>{
+  const time=via?(ratio<via.ratio?via.secs*(ratio/via.ratio):via.secs+(seconds-via.secs)*(ratio-via.ratio)/(1-via.ratio)):seconds*ratio;
+  return {ratio,at:start+time*1000,name:ratio===0?points[0].name:ratio===1?points[points.length-1].name:'Rotanın '+Math.round(distance*ratio/1000)+'. km’si',position:interpolate(line,cumulative,geometryLength*ratio)};
+ });
+ if(via) samples.push({ratio:via.ratio,at:start+via.secs*1000,name:via.name,position:via.position??interpolate(line,cumulative,geometryLength*via.ratio)});
+ samples.sort((a,b)=>a.ratio-b.ratio);
+ const hourly=['temperature_2m','wind_speed_10m','wind_gusts_10m','precipitation_probability','precipitation','weather_code'].join(',');
+ const query=new URLSearchParams({latitude:samples.map(s=>s.position[1].toFixed(4)).join(','),longitude:samples.map(s=>s.position[0].toFixed(4)).join(','),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
+ const weather=await get(FORECAST+'?'+query,signal);
+ if(!Array.isArray(weather)||weather.length!==samples.length)throw new Error('Güzergâh için hava verisi alınamadı.');
+ const readings=samples.map((s,i)=>{
+  const hour=Math.floor(s.at/3600000)*3600, data=weather[i]?.hourly, index=Array.isArray(data?.time)?data.time.indexOf(hour):-1;
+  const measure=(field:string)=>index>=0?number(data[field]?.[index]):null;
+  return {name:s.name,km:distance*s.ratio/1000,at:s.at,temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
+ });
+ if(readings.every(r=>r.temperature===null&&r.wind===null&&r.rainChance===null&&r.precipitation===null))throw new Error('Seçilen saatler için hava tahmini yok.');
+ return {distanceKm:distance/1000,durationMinutes:Math.round(seconds/60),readings};
+}
+export function weatherLabel(code:number|null){
+ if(code===null)return 'Tahmin yok';
+ if(code>=95)return 'Gök gürültülü sağanak';
+ if((code>=71&&code<=77)||code===85||code===86)return 'Kar';
+ if(code>=80)return 'Sağanak';
+ if(code===56||code===57||code===66||code===67)return 'Donan yağış';
+ if(code>=51)return 'Yağmur / çisenti';
+ if(code>=45)return 'Sis';
+ if(code>0)return 'Bulutlu';
+ return 'Açık';
+}
