@@ -1,3 +1,4 @@
+import commandUpcomingMigration from '../migrations/010_command_upcoming.sql';
 import directChatClearMigration from '../migrations/009_direct_chat_clear.sql';
 import directExtraMigration from '../migrations/006_direct_chat_extras.sql';
 import personalCallsMigration from '../migrations/007_personal_call_history.sql';
@@ -49,6 +50,7 @@ const splitMigration=(migration:string)=>migration.replace(/^\s*--.*$/gm,'').spl
   return result.concat(parts);
 },['']).map((statement:string)=>statement.replace(/^\s*--[^\n]*(\n|$)/,'').trim()).filter((statement:string)=>statement&&!/^(begin|commit)$/i.test(statement));
 const migrations=[
+  {sql:commandUpcomingMigration,check:`to_regclass('riders.command_upcoming_links') is not null`},
   {sql:directChatClearMigration,check:`to_regclass('riders.direct_chat_clears') is not null`},
   {sql:directExtraMigration,check:`to_regclass('riders.direct_reactions') is not null`},
   {sql:personalCallsMigration,check:`to_regclass('riders.hidden_call_history') is not null`},
@@ -73,11 +75,11 @@ export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls'].includes(url.searchParams.get('feature')||'')){
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
-        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true},{headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true},{headers:{'cache-control':'no-store'}});
       }
-      if(url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
+      if(url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
     }
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}
@@ -88,6 +90,7 @@ export default {
       await notifier.drain();
       await cleanOutbox(db);
       await db.query("delete from riders.live_location where expires_at<=now()").catch(()=>{});
+      await db.query("delete from riders.command_upcoming_links where expires_at<=now()").catch(()=>{});
     })().catch(()=>{}));
   }
 };

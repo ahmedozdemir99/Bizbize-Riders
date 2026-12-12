@@ -1,3 +1,4 @@
+import {commandPortalOrigin,commandUpcoming,commandLink,issueCommandLink,linkedUpcoming,unlinkCommand} from './commandLink';
 import {directInbox,recentRiders} from './inbox';
 import {isDirectReaction} from '../../shared/directReactions';
 import {liveLocationRequest} from './liveLocation';
@@ -60,12 +61,13 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
   const allow=new Set([nativeOrigin,...settings.origins]);
   return async (req:Request,ctx:Context):Promise<Response>=>{
     const origin=req.headers.get('origin');
+    const url=new URL(req.url);const path=url.pathname;const method=req.method;
+    const allowedOrigin=origin&&(allow.has(origin)||(origin===commandPortalOrigin&&path===commandUpcoming&&['GET','DELETE','OPTIONS'].includes(method)));
     const headers={'cache-control':'no-store','content-type':'application/json; charset=utf-8','x-content-type-options':'nosniff','vary':'Origin',
-      ...(origin&&allow.has(origin)?{'access-control-allow-origin':origin,'access-control-allow-methods':'GET, POST, PATCH, DELETE, OPTIONS',
+      ...(allowedOrigin?{'access-control-allow-origin':origin,'access-control-allow-methods':'GET, POST, PATCH, DELETE, OPTIONS',
        'access-control-allow-headers':'authorization, content-type, apikey','access-control-max-age':'600'}:{})};
     const send=(data:unknown,code=200)=>new Response(JSON.stringify(data),{status:code,headers});
-    if(origin&&!allow.has(origin))return send({error:'origin_not_allowed'},403);
-    const url=new URL(req.url);const path=url.pathname;const method=req.method;
+    if(origin&&!allowedOrigin)return send({error:'origin_not_allowed'},403);
     if(method==='OPTIONS'&&path.startsWith('/v1/'))return new Response(null,{status:204,headers});
     try {
       if(path==='/v1/health'&&method==='GET'){
@@ -91,9 +93,23 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       if(!path.startsWith('/v1/'))return send({error:'not_found'},404);
       const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
       const tokenHash=tokenFormat.test(bearer)?await hash(bearer):null;
+      if(path===commandUpcoming&&['GET','DELETE'].includes(method)){
+        if(!tokenHash)return send({error:'authentication_required'},401);
+        if(method==='DELETE'){await unlinkCommand(db,tokenHash,'token');return send({ok:true});}
+        const upcoming=await linkedUpcoming(db,tokenHash);
+        return upcoming?send({startsAt:upcoming.startsAt??null}):send({error:'authentication_required'},401);
+      }
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
+      if(path===commandLink&&['POST','DELETE'].includes(method)){
+        if(method==='DELETE'){await unlinkCommand(db,uid,'user');return send({ok:true});}
+        if(user.smoke_group)return send({error:'command_link_unavailable'},403);
+        if(!await dbCalls.rateLimit(db,'command-link:'+uid,6))return send({error:'rate_limited'},429);
+        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+        const issued=await issueCommandLink(db,uid,await hash(token));
+        return issued?send({token},201):send({error:'command_link_unavailable'},409);
+      }
       const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
       if(path==='/v1/turn'&&method==='POST'){
         // Optional relay access is limited even for authenticated participants.

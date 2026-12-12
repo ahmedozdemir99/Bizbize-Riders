@@ -1,3 +1,4 @@
+import {PilotCommandLink} from './components/PilotCommandLink';
 import { PilotBottomNav,type RiderView } from './components/PilotBottomNav';
 import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
@@ -542,6 +543,7 @@ export default function Pilot() {
           <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-[#a52e57] px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
           {isRidersAndroid()&&<button className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
           <div className="mt-3"><PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/></div>
+          {!peer&&<PilotCommandLink key={session.user.id} session={session}/>}
         </section>}
         {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
           onAccept={()=>void callPeer(ringingCall.kind,ringingCall)} onReject={()=>void reject(ringingCall)} />}

@@ -22,7 +22,7 @@ const mediaMigration=await readFile(new URL('../migrations/004_direct_attachment
 await storage.exec(mediaMigration);await storage.exec(mediaMigration);
 const directExtras=await readFile(new URL('../migrations/006_direct_chat_extras.sql',import.meta.url),'utf8');
 await storage.exec(directExtras);await storage.exec(directExtras);
-for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql']){
+for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql']){
  const migration=await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
  await storage.exec(migration);await storage.exec(migration);
 }
@@ -480,4 +480,29 @@ assert.equal(visibleAfter[0].id,postClear.value.message.id);
 assert.equal(visibleAfter[0].replyTo,undefined,'a post-clear quote cannot expose the cleared message');
 await drain();
 console.log('PASS: personal chat clear, inbox and attachment filtering, other participant intact and new messages visible.');
+const home='https://dijital-evren.pages.dev';
+const path='/command/upcoming';
+assert.equal((await call(path,'GET',undefined,a.token,home)).status,401);
+assert.equal((await call('/messages?peerId='+bId,'GET',undefined,a.token,home)).status,403);
+const createdLink=await call('/command/link','POST',undefined,a.token);
+assert.equal(createdLink.status,201);
+const reader=createdLink.value.token;
+assert.match(reader,/^[a-f0-9]{64}$/);
+assert.equal((await call('/peers','GET',undefined,reader)).status,401);
+const ownedFixture=(await call('/ride-groups','POST',{name:'Komuta test'},a.token)).value.group;
+assert(ownedFixture?.id);
+await db.query("insert into riders.ride_meetups(group_id,starts_at,meeting_point,route) values ($1,now()+interval '15 minutes','Private point','Private route')",[ownedFixture.id]);
+const commandPreview=await call(path,'GET',undefined,reader,home);
+assert.equal(commandPreview.status,200);
+assert.equal(commandPreview.headers.get('access-control-allow-origin'),home);
+assert.equal(Object.keys(commandPreview.value).join(','),'startsAt');
+assert(Number.isFinite(Date.parse(commandPreview.value.startsAt)));
+assert(!JSON.stringify(commandPreview.value).includes('Private'));
+assert.equal((await call(path,'GET',undefined,reader,'https://foreign.example')).status,403);
+const renewed=(await call('/command/link','POST',undefined,a.token)).value.token;
+assert.notEqual(renewed,reader);
+assert.equal((await call(path,'GET',undefined,reader,home)).status,401);
+assert.equal((await call(path,'DELETE',undefined,renewed,home)).status,200);
+assert.equal((await call(path,'GET',undefined,renewed,home)).status,401);
+console.log('PASS: expiring Riders Komuta link is read-only, origin-scoped, date-only, and revocable.');
 await storage.close();

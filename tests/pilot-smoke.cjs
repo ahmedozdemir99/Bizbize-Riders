@@ -56,7 +56,7 @@ async function launchWorkerFixture(){
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
- for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql'])
+ for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql'])
   await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations',migration),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
