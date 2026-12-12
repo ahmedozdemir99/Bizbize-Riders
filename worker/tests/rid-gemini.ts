@@ -42,6 +42,16 @@ assert.equal(createRidGeminiLoader({},stub),null);
 assert.equal(createRidGeminiLoader({RID_GEMINI_API_KEY:fixtureKey},stub),null);
 assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_ENABLED:'true'},stub),null);
 assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_API_KEY:'wrong\nkey'},stub),null);
+const authKey='AQ.synthetic-auth-key-for-test-only';
+let newAuthReached=false;
+const authLoader=createRidGeminiLoader({...allow,RID_GEMINI_API_KEY:authKey},async (_input,init)=>{
+ assert.equal(new Headers(init?.headers).get('x-goog-api-key'),authKey);
+ newAuthReached=true;return Response.json(canned);
+});
+assert(authLoader);
+assert.equal(await authLoader(prompt),'Örnek cevap');
+assert(newAuthReached);
+assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_API_KEY:authKey+'\r\nX-Test: injected'},stub),null);
 const load=createRidGeminiLoader(allow,stub)!;
 assert.equal(await load('abc\0xyz'),null);
 assert.equal(await load(prompt),'Örnek cevap');

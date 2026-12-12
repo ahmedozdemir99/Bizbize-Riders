@@ -75,7 +75,7 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
   // billing check: do not set it until the separate project is verified unbilled.
   const key=env.RID_GEMINI_API_KEY;
   if(env.RID_GEMINI_ENABLED!=='free-project-verified'||typeof key!=='string'||
-    !/^[A-Za-z0-9_=-]{20,200}$/.test(key))return null;
+    !(/^[A-Za-z0-9_=-]{20,200}$/.test(key)||/^AQ\.[A-Za-z0-9_.=+\/-]{18,417}$/.test(key)))return null;
   return async raw=>{
     const prompt=normalizePrompt(raw);
     if(!prompt)return null;
