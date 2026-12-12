@@ -1,3 +1,4 @@
+import { HandlebarMark } from './RidersMotifs';
 import { useMemo,useState } from 'react';
 import { ChevronRight,EyeOff,MessageCircle,RotateCcw,Search,SlidersHorizontal,Users } from 'lucide-react';
 import type { Rider } from '../services/pilot';
@@ -27,7 +28,8 @@ export function PilotContactDirectory({userId,peers,onSelect}:{userId:string;pee
   };
   const restore=(ids:string[])=>save(hidden.filter(id=>!ids.includes(id)));
   const toggle=(id:string)=>setSelected(list=>list.includes(id)?list.filter(item=>item!==id):[...list,id]);
-  return <section className="riders-bay" aria-label="Sürücü rehberi">
+  return <section className="riders-bay riders-roster-bay" aria-label="Sürücü rehberi">
+    <HandlebarMark/>
     <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5"><span className="riders-instrument-icon"><Users size={19} aria-hidden="true"/></span><div className="min-w-0"><p className="riders-bay-caption">SÜRÜCÜ REHBERİ</p><h2 className="break-words text-lg leading-tight">{showHidden?'Gizlenen kişiler':'Sürücüler'}</h2></div></div>
       {!!peers.length&&<div className="flex flex-wrap gap-2">

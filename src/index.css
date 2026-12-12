@@ -245,3 +245,30 @@
 .riders-chat-flyout button {display:flex;align-items:center;gap:.5rem;min-height:44px;width:100%;padding:.3rem .55rem;text-align:left;border-radius:.4rem;font-size:.8rem;}
 .riders-chat-flyout button:hover {background:#3f291e;}
 .riders-chat-log {background:radial-gradient(ellipse at 94% 100%,#4d2c1844,transparent 60%),repeating-linear-gradient(135deg,#141313 0 5px,#161412 5px 7px);}
+
+.riders-chain-edge {
+  position:absolute;z-index:-1;right:-2.3rem;bottom:-.5rem;width:12rem;height:auto;
+  pointer-events:none;color:#ed975d;transform:rotate(-24deg);opacity:.32;
+  stroke:currentColor;stroke-width:1.25;
+}
+.riders-chain-plate {fill:#2f2119;stroke-width:1.7;}
+.riders-chain-cut {opacity:.42;}
+.riders-chain-edge circle {fill:#593c28;stroke-width:1;}
+.riders-handlebar-mark {
+  position:absolute;z-index:-1;pointer-events:none;
+  width:clamp(5rem,22vw,9rem);height:auto;top:.65rem;right:27%;
+  stroke:#da8f61;opacity:.26;
+}
+.riders-handlebar-grips {fill:#4e3021;}
+.riders-handlebar-hub {fill:#211711;}
+.riders-speed-display {position:relative;display:grid;place-items:center;min-height:4.05rem;margin-top:.1rem;}
+.riders-speed-art {display:block;width:100%;max-width:8.6rem;height:4.05rem;overflow:visible;}
+.riders-speed-baseline {stroke:#72513d;opacity:.35;}
+.riders-speed-major {stroke:#ffd1a9;}
+.riders-speed-minor {stroke:#ae8267;opacity:.75;}
+.riders-speed-limit {stroke:#f66e46;}
+.riders-speed-needle {stroke:#ff854c;}
+.riders-speed-pivot {fill:#ffb478;}
+.riders-speed-display .riders-dial-number {position:absolute;top:52%;left:50%;transform:translate(-50%,0);padding:0 .2rem;gap:.2rem;white-space:nowrap;border-radius:.3rem;background:#181613;}
+.riders-speed-display .riders-dial-number strong {font-size:1.5rem;}
+.riders-speed-display .riders-dial-number span {font-size:.62rem;}

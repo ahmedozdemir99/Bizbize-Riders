@@ -1,3 +1,4 @@
+import { SpeedDial } from './RidersMotifs';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Gauge, 
@@ -413,8 +414,10 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
 
   if(cockpit)return <article className="riders-dial-card" aria-label="Hız ve mesafe">
     <div className="riders-dial-head"><Gauge size={17} aria-hidden="true"/><h3>Hız ve mesafe</h3></div>
-    <div className="riders-dial-number"><strong>{isTracking&&gpsStatus==='active'?speed:'—'}</strong><span>km/sa</span></div>
-    <div className="riders-instrument-meter" aria-hidden="true"/>
+    <div className="riders-speed-display">
+      <SpeedDial speed={isTracking&&gpsStatus==='active'?speed:null}/>
+      <div className="riders-dial-number"><strong>{isTracking&&gpsStatus==='active'?speed:'—'}</strong><span>km/sa</span></div>
+    </div>
     <div className="riders-dial-meta"><Route size={14} aria-hidden="true"/><strong>{formatDistanceDisplay(distanceMeters)}</strong><span>Mesafe</span></div>
     <p className="riders-dial-status">{!isTracking?'GPS kapalı':gpsStatus==='denied'?'Konum izni gerekli':gpsStatus==='active'?formatTimer(elapsedSec):'GPS aranıyor'}</p>
     <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>isTracking?executeSendRideSummary():handleStartRide(false)}>{isTracking?<Square size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{isTracking?'Ölçümü bitir':'Ölçümü başlat'}</button>

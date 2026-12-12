@@ -1,3 +1,4 @@
+import { ChainEdge } from './RidersMotifs';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -6,6 +7,7 @@ export function PilotGarage({name,online,disabled,onGroups}:{
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
+    <ChainEdge/>
     <div className="riders-garage-body">
       <div className="min-w-0">
         <p className="riders-micro-label"><Flag size={13} aria-hidden="true"/> RIDERS GARAJ</p>
