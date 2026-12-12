@@ -1,19 +1,18 @@
-import { lazy, Suspense, useState } from 'react';
-import { CloudSun, Gauge } from 'lucide-react';
+import { lazy,Suspense } from 'react';
+import { Gauge } from 'lucide-react';
 const Speedometer=lazy(()=>import('./SpeedometerWidget').then(mod=>({default:mod.SpeedometerWidget})));
 const Weather=lazy(()=>import('./WeatherWidget').then(mod=>({default:mod.WeatherWidget})));
 export function PilotRideTools({onDraft}:{onDraft?:(text:string)=>void}){
-  const [weather,setWeather]=useState(false);
-  const [speed,setSpeed]=useState(false);
-  return <section className="mb-3 rounded-2xl border border-[#332b26] bg-[#151413] p-3" aria-label="Sürüş araçları">
-    <h2 className="mb-2 text-base">Sürüş araçları</h2>
-    <div className="grid grid-cols-2 gap-2">
-      <button type="button" aria-expanded={speed} onClick={()=>setSpeed(!speed)} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#645044] px-2 text-sm"><Gauge size={18}/>Hız ve mesafe</button>
-      <button type="button" aria-expanded={weather} onClick={()=>setWeather(!weather)} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#645044] px-2 text-sm"><CloudSun size={18}/>Hava durumu</button>
+  return <section className="riders-bay" aria-label="Sürüş araçları">
+    <div className="mb-3 flex items-center gap-2.5">
+      <span className="riders-instrument-icon"><Gauge size={19} aria-hidden="true"/></span>
+      <div><p className="riders-bay-caption">SÜRÜŞ KOKPİTİ</p><h2 className="text-lg leading-tight">Sürüş araçları</h2></div>
     </div>
-    {(speed||weather)&&<div className="mt-3 space-y-2"><Suspense fallback={<p role="status">Yükleniyor…</p>}>
-      {speed&&<Speedometer onSendRideSummary={onDraft}/>}
-      {weather&&<Weather manualGps/>}
-    </Suspense></div>}
+    <div className="riders-dial-grid">
+      <Suspense fallback={<p className="riders-dial-card">Göstergeler açılıyor…</p>}>
+        <Speedometer cockpit onSendRideSummary={onDraft}/>
+        <Weather cockpit manualGps/>
+      </Suspense>
+    </div>
   </section>;
 }

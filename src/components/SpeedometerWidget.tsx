@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 interface SpeedometerWidgetProps {
+  cockpit?: boolean;
   onSendRideSummary?: (summaryText: string) => void;
 }
 
@@ -44,7 +45,7 @@ function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2:
 }
 
 export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({ 
-  onSendRideSummary 
+  onSendRideSummary, cockpit=false
 }) => {
   const [speed, setSpeed] = useState(0);
   const [isTracking, setIsTracking] = useState(false);
@@ -197,8 +198,10 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
     );
   };
 
+  const watchEnabled=!cockpit||(isTracking&&!isDemoMode);
   // 1. GPS Watcher: Real-time sampling with watchPosition + 1s periodic polling
   useEffect(() => {
+    if(!watchEnabled)return;
     if (!navigator.geolocation) {
       setGpsStatus('error');
       return;
@@ -250,7 +253,7 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
         watchIdRef.current = null;
       }
     };
-  }, []); // Keeps running continuously without tear-down
+  }, [watchEnabled]); // Keeps running continuously without tear-down
 
   // 2. Dynamic Motorcycle/Vehicle Simulator for Test Mode
   useEffect(() => {
@@ -407,6 +410,15 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
     }
     return `${Math.round(m)} m`;
   };
+
+  if(cockpit)return <article className="riders-dial-card" aria-label="Hız ve mesafe">
+    <div className="riders-dial-head"><Gauge size={17} aria-hidden="true"/><h3>Hız ve mesafe</h3></div>
+    <div className="riders-dial-number"><strong>{isTracking&&gpsStatus==='active'?speed:'—'}</strong><span>km/sa</span></div>
+    <div className="riders-instrument-meter" aria-hidden="true"/>
+    <div className="riders-dial-meta"><Route size={14} aria-hidden="true"/><strong>{formatDistanceDisplay(distanceMeters)}</strong><span>Mesafe</span></div>
+    <p className="riders-dial-status">{!isTracking?'GPS kapalı':gpsStatus==='denied'?'Konum izni gerekli':gpsStatus==='active'?formatTimer(elapsedSec):'GPS aranıyor'}</p>
+    <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>isTracking?executeSendRideSummary():handleStartRide(false)}>{isTracking?<Square size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{isTracking?'Ölçümü bitir':'Ölçümü başlat'}</button>
+  </article>;
 
   return (
     <div className="relative w-full">

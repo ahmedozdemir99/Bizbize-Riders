@@ -166,3 +166,52 @@
 .riders-garage-action:disabled {opacity:.55;}
 .riders-rider-row {transition:border-color .18s ease,background .18s ease;}
 @media (prefers-reduced-motion:reduce) { .riders-rider-row {transition:none;} }
+
+/* Pilot cockpit: compact instrument housings, not decorative controls. */
+.riders-bay {
+  position:relative; isolation:isolate; padding:.85rem; min-width:0;
+  border:1px solid #3b3028; border-radius:1.05rem;
+  background:linear-gradient(147deg,#1b1815 0%,#131313 56%,#181513 100%);
+  box-shadow:0 8px 18px #0005,inset 0 1px #82573835;
+}
+.riders-bay::before {
+  content:'';position:absolute;top:0;left:1rem;width:3.4rem;height:2px;
+  background:linear-gradient(90deg,#f77b3a,#f77b3a00);border-radius:1rem;
+}
+.riders-bay-caption {color:#ffab70;font-size:.62rem;font-weight:800;letter-spacing:.12em;line-height:1.45;}
+.riders-instrument-icon,.riders-roster-emblem {
+  display:grid;place-items:center;flex:none;color:#ffb982;
+  background:linear-gradient(150deg,#352217,#211813);
+  border:1px solid #74442b;border-radius:.65rem;width:2.4rem;height:2.4rem;
+}
+.riders-roster-emblem {font-family:'Oswald',sans-serif;font-size:1rem;box-shadow:inset 0 0 0 2px #1a1714;}
+.riders-roster-row {
+  display:flex;align-items:center;gap:.75rem;min-height:3.55rem;min-width:0;flex:1;padding:.45rem .6rem;
+  border:1px solid #433026;border-radius:.78rem;text-align:left;font-weight:700;
+  background:linear-gradient(110deg,#261a14,#1c1917 52%,#201c18);
+}
+.riders-roster-row:hover {border-color:#aa633b;background:#302116;}
+.riders-roster-action {display:inline-flex;align-items:center;gap:.25rem;flex:none;color:#ffae76;}
+.riders-bay-control {
+  display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:44px;padding:.3rem .55rem;
+  border-radius:.58rem;border:1px solid #5d4333;background:#231a14;color:#ffe4cc;font-size:.73rem;font-weight:700;
+}
+.riders-bay-control:hover,.riders-bay-control[aria-pressed=true] {border-color:#c5794b;background:#362219;}
+.riders-dial-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.52rem;}
+.riders-dial-card {
+  min-width:0;display:flex;flex-direction:column;gap:.35rem;padding:.55rem;
+  border:1px solid #554034;border-radius:.75rem;
+  background:radial-gradient(ellipse at 12% 0%,#3a251855,transparent 64%),#131312;
+  box-shadow:inset 0 0 0 2px #211c18;
+}
+.riders-dial-head {display:flex;align-items:center;gap:.35rem;color:#ffac78;}
+.riders-dial-head svg,.riders-dial-meta svg {flex:none;}
+.riders-dial-head h3 {color:#f7ede6;font-family:'Plus Jakarta Sans',sans-serif;font-size:.74rem;font-weight:800;}
+.riders-dial-number {display:flex;align-items:baseline;gap:.35rem;padding-block:.1rem;}
+.riders-dial-number strong {font-family:'Oswald',sans-serif;font-size:1.75rem;line-height:1.12;letter-spacing:.025em;font-weight:600;color:#fff6ec;}
+.riders-dial-number span,.riders-dial-meta span {color:#d6c4b5;font-size:.66rem;}
+.riders-dial-meta {display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;color:#f8a56e;font-size:.71rem;}
+.riders-dial-status {min-height:1.1rem;font-size:.69rem;line-height:1.35;color:#cdb8a9;overflow-wrap:anywhere;}
+.riders-dial-button {margin-top:auto;max-width:100%;font-size:.7rem;padding-inline:.35rem;}
+.riders-retry-weather {min-height:44px;color:#ffd3a9;font-size:.69rem;text-decoration:underline;}
+.riders-instrument-meter {height:3px;border-radius:1rem;opacity:.7;background:repeating-linear-gradient(90deg,#bb6a3f 0 4px,transparent 4px 8px);}

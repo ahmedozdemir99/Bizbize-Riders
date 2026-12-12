@@ -1,0 +1,42 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox']});
+ try{for(const width of [320,390,1366]){
+  const context=await browser.newContext({viewport:{width,height:860},isMobile:width<500,hasTouch:width<500});
+  await context.addInitScript(()=>{
+   localStorage.setItem('riders-pilot-session-v1',JSON.stringify({url:'https://riders.example.invalid',session:{token:'fixture',user:{id:'fixture1',name:'Test Sürücü'}}}));
+   window.__counts={watch:0,get:0,clear:0};
+   const fix=fn=>setTimeout(()=>fn({coords:{latitude:41.01,longitude:39.5,accuracy:4,speed:11.667},timestamp:Date.now()}),0);
+   Object.defineProperty(navigator,'geolocation',{value:{watchPosition:fn=>{window.__counts.watch++;fix(fn);return 1},getCurrentPosition:fn=>{window.__counts.get++;fix(fn)},clearWatch:()=>window.__counts.clear++}});
+  });
+  await context.route('https://riders.example.invalid/v1/**',route=>{
+   const entries=route.request().url();
+   const json=entries.endsWith('/peers')?{peers:[{id:'peer2',name:'Deniz'}]}:entries.endsWith('/calls')?{calls:[]}:{messages:[],locations:[]};
+   return route.fulfill({status:route.request().method()==='OPTIONS'?204:200,headers:{'access-control-allow-origin':url,'access-control-allow-headers':'authorization, content-type'},json});
+  });
+  await context.route('https://api.open-meteo.com/**',route=>width===320?route.fulfill({status:503,json:{error:true}}):route.fulfill({json:{current:{temperature_2m:17,relative_humidity_2m:65,weather_code:2,wind_speed_10m:12,is_day:1}}}));
+  const p=await context.newPage();
+  await p.goto(url);
+  const cockpit=p.getByRole('region',{name:'Sürüş araçları'});
+  const speed=cockpit.getByRole('article',{name:'Hız ve mesafe'}),weather=cockpit.getByRole('article',{name:'Hava durumu'});
+  await speed.getByText('GPS kapalı').waitFor();
+  await weather.getByText(width===320?'Veri alınamadı':'17',{exact:width!==320}).waitFor();
+  await weather.getByRole('button',{name:'Konumu seç'}).click();
+  await p.getByText('Hava Durumu Konumunu Seç',{exact:true}).waitFor();
+  await p.getByRole('button',{name:'✕',exact:true}).click();
+  assert.equal(await p.evaluate(()=>window.__counts.watch+window.__counts.get),0);
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(width===390&&process.env.RIDERS_COCKPIT_PREVIEW)await p.screenshot({path:process.env.RIDERS_COCKPIT_PREVIEW,fullPage:true});
+  await speed.getByRole('button',{name:'Ölçümü başlat'}).click();
+  await speed.getByText('42',{exact:true}).waitFor();
+  await speed.getByRole('button',{name:'Ölçümü bitir'}).click();
+  await speed.getByText('GPS kapalı').waitFor();
+  assert(await p.evaluate(()=>window.__counts.clear>0));
+  await p.getByRole('button',{name:'Deniz',exact:true}).click();
+  await p.getByRole('log',{name:'Sohbet mesajları'}).waitFor();
+  if(process.env.RIDERS_ASSERT_NO_CHAT_COCKPIT)assert.equal(await cockpit.count(),0);
+  await context.close();console.log('PASS cockpit',width);
+ }}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

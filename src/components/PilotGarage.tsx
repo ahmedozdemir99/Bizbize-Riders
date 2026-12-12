@@ -10,7 +10,7 @@ export function PilotGarage({name,online,disabled,onGroups}:{
       <div className="min-w-0">
         <p className="riders-micro-label"><Flag size={13} aria-hidden="true"/> RIDERS GARAJ</p>
         <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
-        <p className="mt-2 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm text-[#dfcfc4]">Selam, {name}. Kortejini topla.</p>
+        <p className="mt-2 max-w-full break-words text-sm text-[#dfcfc4]">Selam, {name}.</p>
       </div>
       <BrandLogo className="riders-garage-logo h-20 w-20 rounded-2xl sm:h-28 sm:w-28"/>
     </div>

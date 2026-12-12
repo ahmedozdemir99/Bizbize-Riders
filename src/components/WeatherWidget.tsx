@@ -51,10 +51,11 @@ const POPULAR_LOCATIONS = [
   { name: 'Muratpaşa, Antalya', lat: 36.8841, lng: 30.7056 },
 ];
 
-export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false}) => {
+export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = ({manualGps=false,cockpit=false}) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [unavailable,setUnavailable]=useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Array<{ name: string; lat: number; lng: number }>>([]);
@@ -108,8 +109,9 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
     try {
       // 1. Fetch live Open-Meteo weather
       const weatherPromise = fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=auto`
-      ).then((res) => res.json());
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=auto`,
+        {signal:AbortSignal.timeout(8500)}
+      ).then((res) => { if(!res.ok)throw new Error('forecast_unavailable');return res.json(); });
 
       // 2. Reverse geocoding only if customName is not provided
       const geoPromise = customName 
@@ -120,6 +122,8 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
 
       const [data, geoData] = await Promise.all([weatherPromise, geoPromise]);
 
+      if(cockpit&&!['temperature_2m','relative_humidity_2m','weather_code','wind_speed_10m','is_day'].every(key=>typeof data.current?.[key]==='number'&&Number.isFinite(data.current[key])))throw new Error('forecast_unavailable');
+      setUnavailable(false);
       const isDay = data.current?.is_day === 1;
       const weatherCode = data.current?.weather_code ?? 0;
       const windSpeed = Math.round(data.current?.wind_speed_10m ?? 12);
@@ -152,6 +156,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
         ridingSafety: safety,
       });
     } catch {
+      if(cockpit){setUnavailable(true);setWeather(null);return;}
       const nowTime = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
       setWeather((prev) => prev || {
         temp: 18,
@@ -167,7 +172,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [cockpit]);
 
   // Main fetch function with High Accuracy GPS + Custom Location Storage
   const fetchWeather = useCallback(async (manual = false) => {
@@ -268,7 +273,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
     }
   };
 
-  if (loading && !weather) {
+  if (loading && !weather && !cockpit) {
     return (
       <div className="bg-zinc-900/70 p-3 rounded-2xl border border-zinc-800 animate-pulse flex items-center justify-between text-xs text-zinc-500">
         <div className="flex items-center gap-2">
@@ -279,7 +284,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
     );
   }
 
-  if (!weather) return null;
+  if (!weather && !cockpit) return null;
 
   return (
     <>
@@ -362,7 +367,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
                     key={i}
                     onClick={() => handleSelectLocation(loc)}
                     className={`px-2.5 py-2 rounded-xl border text-xs text-left truncate transition ${
-                      weather.locationName.includes(loc.name.split(',')[0])
+                      weather?.locationName.includes(loc.name.split(',')[0])
                         ? 'bg-orange-600/20 border-orange-500 text-orange-400 font-bold'
                         : 'bg-zinc-950/80 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                     }`}
@@ -376,6 +381,15 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
         </div>
       )}
 
+      {cockpit?<article className="riders-dial-card" aria-label="Hava durumu">
+        <div className="riders-dial-head"><CloudSun size={17} aria-hidden="true"/><h3>Hava durumu</h3></div>
+        <div className="riders-dial-number"><strong>{weather?weather.temp:'—'}</strong><span>°C</span></div>
+        <div className="riders-instrument-meter" aria-hidden="true"/>
+        <div className="riders-dial-meta"><Wind size={14} aria-hidden="true"/><strong>{weather?weather.wind+' km/sa':'—'}</strong><span>Rüzgâr</span></div>
+        <p className="riders-dial-status">{weather?weather.condition+' · '+weather.locationName:unavailable?'Veri alınamadı':loading?'Güncelleniyor…':'Konum seç'}</p>
+        <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>setIsLocationModalOpen(true)}><MapPin size={15} aria-hidden="true"/>Konumu seç</button>
+        {unavailable&&<button type="button" className="riders-retry-weather" onClick={()=>void fetchWeather(true)} disabled={isRefreshing}>Tekrar dene</button>}
+      </article>:weather&&<>
       {/* Main Weather Card */}
       <div className="bg-gradient-to-r from-zinc-900/95 via-zinc-900/85 to-zinc-950/95 p-2.5 rounded-2xl border border-zinc-800/90 shadow-xl space-y-2 backdrop-blur-md">
         {/* Top Location & Update Time Header */}
@@ -493,6 +507,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false})
           </span>
         </div>
       </div>
+      </>}
     </>
   );
 };
