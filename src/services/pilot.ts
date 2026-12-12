@@ -23,15 +23,17 @@ export function writePilotSession(session: Session | null) {
 export class PilotError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-export async function api<T>(path: string, session: Session | null, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, session: Session | null, method = 'GET', body?: unknown, signal?:AbortSignal): Promise<T> {
   if (!PILOT_URL) throw new Error('Riders sunucusu tanımlanmamış.');
   const base = new URL(PILOT_URL);
   if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1'].includes(base.hostname))) {
     throw new Error('Riders sunucusu bağlantısı güvenli değil.');
   }
+  const timeout=AbortSignal.timeout(10_000);
+  const requestSignal=signal?(typeof AbortSignal.any==='function'?AbortSignal.any([signal,timeout]):signal):timeout;
   const res = await fetch(`${PILOT_URL}/v1${path}`, {
     method, credentials: 'omit', cache: 'no-store', redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
+    signal: requestSignal,
     headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(session ? { authorization: `Bearer ${session.token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

@@ -542,7 +542,12 @@ export default function Pilot() {
           <button ref={routeTrigger} type="button" className="riders-route-shortcut" title="Güzergâh hava tahmini" aria-label="Güzergâh hava tahmini" aria-expanded={routeOpen} aria-controls={routeOpen?'riders-route-forecast':undefined} onClick={()=>{setPushOpen(false);setRouteOpen(v=>!v);}}><Wind size={19} aria-hidden="true"/></button>
           <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#566987]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#566987]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#566987]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
-      {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={()=>{setKaskOpen(false);kaskTrigger.current?.focus();}}/>}
+      {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={()=>{setKaskOpen(false);kaskTrigger.current?.focus();}}
+        lookup={(section,signal)=>api('/rid/news?section='+encodeURIComponent(section),session,'GET',undefined,signal)}
+        reference={async (query,signal)=>{
+          const result=await api<{articles:{title:string;url:string;excerpt:string}[]}>('/rid/reference',session,'POST',{query},signal);
+          return {items:result.articles.map(({title,url,excerpt})=>({title,url,extract:excerpt}))};
+        }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}

@@ -2,9 +2,10 @@ import {RidFrog} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
 import {getPlaceWeather,getRouteForecast} from '../services/routeWeather';
-import {identifyKaskIntent,kaskFollowup,kaskHelp,kaskPlaceAnswer,kaskRouteAnswer,kaskTraffic,type KaskContext} from '../services/kask';
+import {identifyKaskIntent,kaskFollowup,kaskHelp,kaskPlaceAnswer,kaskRouteAnswer,type KaskContext} from '../services/kask';
+import {inferRidTopic,newsSection,ridGuideAnswer,ridNewsAnswer,ridNewsUnavailable,ridReferenceAnswer,ridReferenceQuery,ridReferenceUnavailable,ridTopics,ridTraffic,ridWelcome,type RidAnswer,type RidLookup,type RidReferenceLookup,type RidTopic} from '../services/ridGuide';
 
-type Line={id:number;role:'user'|'kask';text:string};
+type Line={id:number;role:'user'|'kask'}&RidAnswer;
 type Recognition={
  lang:string;continuous:boolean;interimResults:boolean;
  onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;
@@ -14,9 +15,9 @@ type Recognition={
 const recognitionCtor=(): (new()=>Recognition)|undefined=>{const host=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return host.SpeechRecognition??host.webkitSpeechRecognition;};
 const example=['Yomra, Trabzon hava durumu','Trabzon → Rize','Trabzon → Of → Rize'];
 const control='grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl border border-[#566987] bg-[#223453] text-[#eaf3ff] hover:bg-[#324c73] focus-visible:outline-2 disabled:opacity-50';
-const sourceNote='Hava: Open-Meteo. Rota: FOSSGIS / OpenStreetMap. Yazdığın yer adları tahmin servislerine iletilir.';
+const sourceNote='Yer adları yalnızca hava/rota sorgusunda tahmin servislerine iletilir. Hava: Open-Meteo. Rota: FOSSGIS / OpenStreetMap.';
 
-export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
+export function PilotKask({open,onClose,lookup,reference}:{open:boolean;onClose:()=>void;lookup?:RidLookup;reference?:RidReferenceLookup}){
  const id=useId();
  const dialog=useRef<HTMLDialogElement>(null);
  const input=useRef<HTMLInputElement>(null);
@@ -24,11 +25,15 @@ export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
  const ctl=useRef<AbortController|null>(null);
  const voice=useRef<Recognition|null>(null);
  const context=useRef<KaskContext|null>(null);
+ const lastTopic=useRef<RidTopic>('auto');
  const serial=useRef(1);
  const reading=useRef(false);
  const [draft,setDraft]=useState('');
- const [lines,setLines]=useState<Line[]>([{id:0,role:'kask',text:kaskHelp}]);
+ const [topic,setTopic]=useState<RidTopic>('auto');
+ const topicConfig=ridTopics.find(item=>item.id===topic)??ridTopics[0];
+ const [lines,setLines]=useState<Line[]>([{id:0,role:'kask',text:ridWelcome}]);
  const [busy,setBusy]=useState(false);
+ const [busyText,setBusyText]=useState('Tahmin alınıyor…');
  const [listening,setListening]=useState(false);
  const [notice,setNotice]=useState('');
  const hasMic=typeof window!=='undefined'&&!!recognitionCtor();
@@ -85,9 +90,22 @@ export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
    reading.current=true;window.speechSynthesis.speak(spoken);
   }catch{reading.current=false;setNotice('Sesli okuma bu cihazda başlatılamadı.');}
  }
- function append(role:Line['role'],text:string){
-  const line={id:serial.current++,role,text};
+ function append(role:Line['role'],answer:string|RidAnswer){
+  const line:Line={id:serial.current++,role,...(typeof answer==='string'?{text:answer}:answer)};
   setLines(old=>[...old.slice(-19),line]);
+ }
+ async function askReference(query:string){
+  if(!query||!reference||ctl.current||listening)return;
+  const controller=new AbortController();
+  ctl.current=controller;setBusyText('Türkçe Vikipedi’de kaynak aranıyor…');setBusy(true);
+  const timer=setTimeout(()=>{if(ctl.current===controller){
+   ctl.current=null;controller.abort();setBusy(false);append('kask',ridReferenceUnavailable);
+  }},12000);
+  try{
+   const data=await reference(query,controller.signal);
+   if(ctl.current===controller)append('kask',ridReferenceAnswer(Array.isArray(data.items)?data.items:[]));
+  }catch{if(ctl.current===controller)append('kask',ridReferenceUnavailable);}
+  finally{clearTimeout(timer);if(ctl.current===controller){ctl.current=null;setBusy(false);}}
  }
  async function ask(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
@@ -95,13 +113,35 @@ export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
   if(!query||ctl.current||listening)return;
   setNotice('');append('user',query);setDraft('');
   const intent=identifyKaskIntent(query);
-  if(intent.type==='traffic'){append('kask',kaskTraffic);return;}
+  const inferred=topic==='auto'&&intent.type==='route'?'weather':topic==='auto'?inferRidTopic(query,lastTopic.current):topic;
+  lastTopic.current=inferred;
+  if(inferred==='news'){
+   if(!lookup){append('kask',ridNewsUnavailable);return;}
+   const controller=new AbortController();
+   ctl.current=controller;setBusyText('Haber akışı kontrol ediliyor…');setBusy(true);
+   const timer=setTimeout(()=>{if(ctl.current===controller){
+    ctl.current=null;controller.abort();setBusy(false);append('kask',ridNewsUnavailable);
+   }},12000);
+   try{
+    const section=newsSection(query);
+    const data=await lookup(section,controller.signal);
+    if(ctl.current===controller)append('kask',ridNewsAnswer(section,Array.isArray(data.headlines)?data.headlines:[]));
+   }catch{if(ctl.current===controller)append('kask',ridNewsUnavailable);}
+   finally{clearTimeout(timer);if(ctl.current===controller){ctl.current=null;setBusy(false);}}
+   return;
+  }
+  if(inferred!=='weather'&&inferred!=='auto'){append('kask',ridGuideAnswer(inferred,query));return;}
+  if(intent.type==='traffic'){append('kask',ridTraffic);return;}
   if(intent.type==='unsupportedTime'){append('kask','Şimdi, yarın veya en fazla 24 saat sonrası için bakabilirim. Örneğin “2 saat sonra Trabzon → Rize”.');return;}
-  if(intent.type==='help'){append('kask',kaskHelp);return;}
+  if(intent.type==='help'){
+   const q=topic==='auto'&&reference?ridReferenceQuery(query):'';
+   append('kask',topic==='weather'?kaskHelp:{text:'Bu soru için hazır doğrulanmış bir yanıtım yok. '+(q.length>=3?'İstersen Türkçe Vikipedi’de kısa, kaynaklı bir arama yapabilirim.':ridWelcome+' Üstteki başlıklardan birini seçip örneği deneyebilirsin.'),...(q.length>=3?{referenceQuery:q}:{})});
+   return;
+  }
   if(intent.type==='followup'){append('kask',kaskFollowup(context.current,intent.topic));return;}
   context.current=null;
   const signal=new AbortController();
-  ctl.current=signal;setBusy(true);
+  ctl.current=signal;setBusyText('Tahmin alınıyor…');setBusy(true);
   const timeout=setTimeout(()=>signal.abort(),25000);
   try{
    if(intent.type==='weather'){
@@ -131,25 +171,41 @@ export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
     <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Rid</h2><p className="text-xs text-[#c5d2e6]">Hava ve güzergâh yardımcısı</p></div>
     <button autoFocus type="button" className={control} aria-label="Rid’i kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
    </header>
+   <nav aria-label="Rid konuları" className="flex shrink-0 flex-wrap gap-1 border-b border-[#344865] px-2.5 pb-1 pt-1.5">
+    {ridTopics.map(item=><button type="button" key={item.id} aria-pressed={topic===item.id} onClick={()=>{setTopic(item.id);setNotice('');}}
+     className={'min-h-11 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold focus-visible:outline-2 '+(topic===item.id?'border-[#8fb494] bg-[#244c38] text-[#e9faea]':'border-[#496085] bg-[#192843] text-[#c5dcf7]')}>{item.label}</button>)}
+   </nav>
    <div role="log" aria-label="Rid konuşması" aria-live="polite" className="min-h-24 flex-1 space-y-2 overflow-auto p-3">
     {lines.map(line=><article key={line.id} className={`max-w-[94%] whitespace-pre-line break-words rounded-xl border px-3 py-2 text-sm leading-relaxed ${line.role==='user'?'ml-auto border-[#805171] bg-[#3a2342]':'border-[#405776] bg-[#1c2d4a]'}`}>
      <p className="mb-1 text-xs font-semibold text-[#c5d2e6]">{line.role==='user'?'Sen':'Rid'}</p>
      <p>{line.text}</p>
-     {hasSpeech&&line.role==='kask'&&<button type="button" aria-label="Rid yanıtını sesli oku" className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs text-[#addbff] hover:bg-white/10" onClick={()=>readAloud(line.text)}>
+     {line.referenceQuery&&<div className="mt-2 rounded-lg border border-[#50647d] p-2">
+      <p className="text-xs text-[#cfdaec]">Yalnızca bu arama metni Türkçe Vikipedi’ye iletilir; sohbet geçmişi gönderilmez.</p>
+      <button type="button" disabled={busy||listening} className="mt-1 min-h-11 rounded-lg border border-[#6894b2] px-2 text-xs font-semibold text-[#bce3ff] disabled:opacity-50"
+       onClick={()=>void askReference(line.referenceQuery!)}>Vikipedi’de kaynaklı ara</button>
+     </div>}
+     {!!line.links?.length&&<ul className="mt-2 space-y-1" aria-label="Kaynaklar ve bağlantılar">
+      {line.links.map((link,index)=><li key={link.url+'-'+index}>
+       <a href={link.url} target="_blank" rel="noreferrer noopener" className="flex min-h-11 flex-col justify-center rounded-lg border border-[#4f678b] bg-[#15243c] px-2 py-1.5 text-xs text-[#bce3ff] hover:bg-[#2b4260] focus-visible:outline-2">
+        <span className="break-words font-semibold underline">{link.label}</span>{link.detail&&<small className="mt-0.5 text-[#cfdaec]">{link.detail}</small>}
+       </a>
+      </li>)}
+     </ul>}
+     {hasSpeech&&line.role==='kask'&&<button type="button" aria-label="Rid yanıtını sesli oku" className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs text-[#addbff] hover:bg-white/10" onClick={()=>readAloud(line.text+(line.links?.some(link=>link.detail?.startsWith('TRT Haber'))?' '+line.links.map(link=>link.label).join('. '):''))}>
       <Volume2 size={15} aria-hidden="true"/> Sesli oku
      </button>}
     </article>)}
-    {busy&&<p role="status" className="text-sm text-[#c5d2e6]">Tahmin alınıyor…</p>}
+    {busy&&<p role="status" className="text-sm text-[#c5d2e6]">{busyText}</p>}
     <div ref={last}/>
    </div>
-   {lines.length===1&&<div className="flex flex-wrap gap-1.5 border-t border-[#30415c] px-3 pt-2">
-    {example.map(value=><button type="button" key={value} className="min-h-11 rounded-lg border border-[#566987] px-2 text-xs text-[#b8dcff]" onClick={()=>{setDraft(value);input.current?.focus();}}>{value}</button>)}
+   {(!draft.trim()&&((topic==='auto'&&lines.length===1)||topic!=='auto'))&&<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[#30415c] px-3 pt-1.5">
+    {(topic==='auto'?example:[topicConfig.example]).map(value=><button type="button" key={value} className="min-h-11 shrink-0 rounded-lg border border-[#566987] px-2 text-xs text-[#b8dcff]" onClick={()=>{setDraft(value);input.current?.focus();}}>{value}</button>)}
    </div>}
    <div className="shrink-0 p-3">
     <p className="mb-1.5 text-xs leading-relaxed text-[#c5d2e6]">Yalnızca güvenle durduğunda kullan. {hasMic?'Mikrofonu açarsan tarayıcın sesi kendi ses tanıma servisine iletebilir.':'Bu tarayıcı ses tanımayı desteklemiyor; sorunu yazabilirsin.'}</p>
     <form onSubmit={ask} className="flex items-end gap-1.5">
      {hasMic&&<button type="button" disabled={busy} className={control} aria-label={listening?'Dinlemeyi durdur':'Türkçe konuş'} aria-pressed={listening} onClick={listen}>{listening?<Square size={17} aria-hidden="true"/>:<Mic size={18} aria-hidden="true"/>}</button>}
-     <input ref={input} aria-label="Rid’e sor" maxLength={250} className="biker-input min-h-11 min-w-0 flex-1 rounded-xl px-2.5 text-base" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Hava veya güzergâh sor…"/>
+     <input ref={input} aria-label="Rid’e sor" maxLength={250} className="biker-input min-h-11 min-w-0 flex-1 rounded-xl px-2.5 text-base" value={draft} onChange={e=>setDraft(e.target.value)} placeholder={topicConfig.hint}/>
      <button type="submit" className={control+' !bg-[#82264e]'} aria-label="Sor" disabled={busy||listening||!draft.trim()}><Send size={18} aria-hidden="true"/></button>
     </form>
     {notice&&<p role="status" className="mt-1 text-xs text-[#addbff]">{notice}</p>}

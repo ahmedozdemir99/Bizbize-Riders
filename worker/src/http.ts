@@ -9,6 +9,8 @@ import * as dbCalls from './db';
 import type { Notifier } from './push';
 import {verifyInvite} from './invites';
 import {noTurnCredentials,type TurnIssuer} from './turn';
+import {isRidNewsSection,loadRidNews,type RidNewsLoader} from './ridNews';
+import {ridReferenceQuery,loadRidReference,type RidReferenceLoader} from './ridReference';
 
 export type Settings={inviteSigningKey:string;origins:string[]};
 const encoder=new TextEncoder();
@@ -57,7 +59,7 @@ function ice(value:unknown) {
   if(value.usernameFragment!=null && (typeof value.usernameFragment!=='string'||value.usernameFragment.length>256))throw new InputError(400,'invalid_candidate');
   return {candidate:value.candidate,sdpMid:value.sdpMid??null,sdpMLineIndex:value.sdpMLineIndex??null,usernameFragment:value.usernameFragment??null};
 }
-export function createApp(db:Database, settings:Settings, notifier:Notifier, turn:TurnIssuer|null=null) {
+export function createApp(db:Database, settings:Settings, notifier:Notifier, turn:TurnIssuer|null=null, news:RidNewsLoader=loadRidNews, reference:RidReferenceLoader=loadRidReference) {
   const allow=new Set([nativeOrigin,...settings.origins]);
   return async (req:Request,ctx:Context):Promise<Response>=>{
     const origin=req.headers.get('origin');
@@ -72,6 +74,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
     try {
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
+        if(url.searchParams.get('feature')==='rid-guidance')return send({ok:true,ridNews:true,ridReference:true});
         if(url.searchParams.get('feature')==='call-reliability')return send({ok:true,codeReady:true,turnConfigured:!!turn});
         return send({ok:true});
       }
@@ -102,6 +105,13 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
+      if(path==='/v1/rid/news'&&method==='GET'){
+        const section=url.searchParams.get('section')??'gundem';
+        if(!isRidNewsSection(section))return send({error:'invalid_rid_news_section'},400);
+        if(!await dbCalls.rateLimit(db,'rid-news:'+uid,12))return send({error:'rate_limited'},429);
+        const headlines=await news(section);
+        return headlines?send({headlines}):send({error:'rid_news_unavailable'},503);
+      }
       if(path===commandLink&&['POST','DELETE'].includes(method)){
         if(method==='DELETE'){await unlinkCommand(db,uid,'user');return send({ok:true});}
         if(user.smoke_group)return send({error:'command_link_unavailable'},403);
@@ -109,6 +119,14 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         const token=hex(crypto.getRandomValues(new Uint8Array(32)));
         const issued=await issueCommandLink(db,uid,await hash(token));
         return issued?send({token},201):send({error:'command_link_unavailable'},409);
+      }
+      if(path==='/v1/rid/reference'&&method==='POST'){
+        const query=ridReferenceQuery(await readBody(req,1536));
+        if(!query)return send({error:'invalid_rid_reference_query'},400);
+        if(!await dbCalls.rateLimit(db,'rid-reference:'+uid,8)||!await dbCalls.rateLimit(db,'rid-reference:global',24))
+          return send({error:'rate_limited'},429);
+        const articles=await reference(query);
+        return articles?send({articles,kind:'encyclopedic'}):send({error:'rid_reference_unavailable'},503);
       }
       const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
       if(path==='/v1/turn'&&method==='POST'){
