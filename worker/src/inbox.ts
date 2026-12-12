@@ -20,3 +20,20 @@ export async function directInbox(db:Database,uid:string) {
     where actor.id=$1 and (peer.purge_after is null or peer.purge_after>now())
     order by msg.created_at desc,msg.id desc limit 100`,[uid]);
 }
+
+export async function recentRiders(db:Database,uid:string) {
+ return db.query(`with events as (
+    select case when sender_id=$1 then recipient_id else sender_id end as peer_id,created_at
+      from riders.messages where $1 in(sender_id,recipient_id)
+    union all
+    select case when caller_id=$1 then callee_id else caller_id end,created_at
+      from riders.calls where $1 in(caller_id,callee_id) and status in ('connected','ended')
+  ), last_seen as (
+    select peer_id,max(created_at) as last_at from events group by peer_id
+  )
+  select p.id,p.name from last_seen s
+  join riders.users u on u.id=$1
+  join riders.users p on p.id=s.peer_id and p.smoke_group is not distinct from u.smoke_group
+  where p.id<>u.id and (p.purge_after is null or p.purge_after>now())
+  order by s.last_at desc,p.id limit 5`,[uid]);
+}

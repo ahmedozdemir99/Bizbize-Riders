@@ -1,7 +1,8 @@
+import {DEFAULT_LIVE_LOCATION_MINUTES,LIVE_LOCATION_OPTIONS,type LiveLocationMinutes} from '../../shared/liveLocationDurations';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {ExternalLink,MapPin,Radio,Square} from 'lucide-react';
 
-export const LIVE_LOCATION_SECONDS = 15 * 60;
+export const LIVE_LOCATION_SECONDS = DEFAULT_LIVE_LOCATION_MINUTES * 60;
 const updateEveryMs=12000;
 export type LivePoint={latitude:number;longitude:number;accuracy:number|null};
 export type LiveGrant={id:string;expiresAt:string};
@@ -9,14 +10,14 @@ export type PilotLiveLocationHandle={openConsent:()=>void};
 type Props={
   ref?:Ref<PilotLiveLocationHandle>;compact?:boolean;onActiveChange?:(active:boolean)=>void;
   /** Server time and participant access are authoritative. */
-  onStart:(point:LivePoint)=>Promise<LiveGrant>;
+  onStart:(point:LivePoint,minutes:LiveLocationMinutes)=>Promise<LiveGrant>;
   onUpdate:(id:string,point:LivePoint)=>Promise<void>;
   onStop:(id:string)=>Promise<void>;
   disabled?:boolean;
 };
 type Run={
   id:string|null;watch:number|null;latest:LivePoint|null;inFlight:boolean;
-  lastAttempt:number;expiresAt:number;localLimit:number;updateTimer:number|undefined;
+  lastAttempt:number;expiresAt:number;localLimit:number;minutes:LiveLocationMinutes;updateTimer:number|undefined;
 };
 type State='idle'|'consent'|'locating'|'sharing'|'paused'|'stopping';
 
@@ -49,6 +50,8 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
   const [point,setPoint]=useState<LivePoint|null>(null);
   const [notice,setNotice]=useState('');
   const [remaining,setRemaining]=useState(LIVE_LOCATION_SECONDS);
+  const [minutes,setMinutes]=useState<LiveLocationMinutes>(DEFAULT_LIVE_LOCATION_MINUTES);
+  const durationLabel=LIVE_LOCATION_OPTIONS.find(option=>option.minutes===minutes)?.label;
   const [available,setAvailable]=useState(false);
   const mounted=useRef(false);
   const current=useRef<Run|null>(null);
@@ -88,7 +91,7 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
     void (async()=>{
       try{
         if(!run.id){
-          const grant=await callbacks.current.onStart(newest);
+          const grant=await callbacks.current.onStart(newest,run.minutes);
           if(current.current!==run){if(grant.id)await stopStale(grant.id).catch(()=>{});return;}
           if(!grant?.id)throw Error('missing live grant');
           run.id=grant.id;
@@ -173,9 +176,9 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
 
   function start() {
     if(!available||disabled||state!=='consent'||current.current)return;
-    setNotice('');setPoint(null);setRemaining(LIVE_LOCATION_SECONDS);setState('locating');
-    const limit=Date.now()+LIVE_LOCATION_SECONDS*1000;
-    const run:Run={id:null,watch:null,latest:null,inFlight:false,lastAttempt:0,expiresAt:limit,localLimit:limit,updateTimer:undefined};
+    setNotice('');setPoint(null);setRemaining(minutes*60);setState('locating');
+    const limit=Date.now()+minutes*60_000;
+    const run:Run={id:null,watch:null,latest:null,inFlight:false,lastAttempt:0,expiresAt:limit,localLimit:limit,minutes,updateTimer:undefined};
     current.current=run;
     try{watch(run);}catch{void end(run,'Bu cihazda konum izni alınamadı.');}
   }
@@ -186,9 +189,15 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
       onClick={()=>{setNotice('');setState('consent');}}><MapPin size={17} aria-hidden="true"/>Canlı konum paylaş</button>}
     {!compact&&state==='idle'&&!available&&<p className="text-xs text-[#d3c7bc]">Canlı konum bu tarayıcıda kullanılamıyor.</p>}
     {state==='consent'&&<>
-      <p className="text-sm">Konumun yalnızca bu sohbette, uygulama açıkken ve en fazla 15 dakika paylaşılır. İstediğin an durdurabilirsin.</p>
+      <p className="text-sm">Konumun yalnızca bu sohbette ve uygulama açıkken güncellenir. İstediğin an durdurabilirsin.</p>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="mb-1 text-xs font-semibold text-[#d3c7bc]">Paylaşım süresi</legend>
+        {LIVE_LOCATION_OPTIONS.map(option=><label key={option.minutes} className={control+' cursor-pointer has-[:checked]:border-[#ed8a4e] has-[:checked]:bg-[#472b1b]'}>
+          <input type="radio" className="accent-[#f68b4a]" name="riders-live-duration" checked={minutes===option.minutes} onChange={()=>setMinutes(option.minutes)}/>{option.label}
+        </label>)}
+      </fieldset>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={disabled} onClick={start} className={confirmControl}>15 dakika paylaş</button>
+        <button type="button" disabled={disabled} onClick={start} className={confirmControl}>{durationLabel} paylaş</button>
         <button type="button" onClick={()=>setState('idle')} className={control}>Vazgeç</button>
       </div>
     </>}

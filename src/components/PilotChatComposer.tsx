@@ -1,3 +1,4 @@
+import type {LiveLocationMinutes} from '../../shared/liveLocationDurations';
 import {useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {ArrowLeft,Camera,FileText,Image,MapPin,Mic,Plus,Radio,Send,Smile,X} from 'lucide-react';
 import {PilotLiveLocation,type LiveGrant,type LivePoint,type PilotLiveLocationHandle} from './PilotLiveLocation';
@@ -7,7 +8,7 @@ type Props={
   draft:string;onDraft:(value:string)=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
   busy:boolean;toolsDisabled:boolean;locating:boolean;onStaticLocation:()=>void;
   maxBytes:number;accept:string;onFile:(file:File,kind:'voice'|'file')=>Promise<void>;
-  onLiveStart:(point:LivePoint)=>Promise<LiveGrant>;
+  onLiveStart:(point:LivePoint,minutes:LiveLocationMinutes)=>Promise<LiveGrant>;
   onLiveUpdate:(id:string,point:LivePoint)=>Promise<void>;
   onLiveStop:(id:string)=>Promise<void>;
 };

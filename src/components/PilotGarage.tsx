@@ -1,9 +1,10 @@
+import type {Rider} from '../services/pilot';
 import { ChainEdge } from './RidersMotifs';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
-export function PilotGarage({name,online,disabled,onGroups}:{
-  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;
+export function PilotGarage({name,online,disabled,onGroups,recent=[],onRecent}:{
+  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
@@ -22,5 +23,12 @@ export function PilotGarage({name,online,disabled,onGroups}:{
         <Route size={19} aria-hidden="true"/> Kortejler <ArrowUpRight size={16} aria-hidden="true"/>
       </button>
     </div>
+    {!!recent.length&&<nav className="riders-quick-chat" aria-label="Son görüşülen sürücüler">
+      <span className="riders-quick-chat-label">Son görüşülenler</span>
+      <div>{recent.map(rider=><button key={rider.id} type="button" title={rider.name}
+        aria-label={rider.name+' sohbetini aç'} onClick={()=>onRecent?.(rider)}>
+          {Array.from(rider.name.trim())[0]?.toLocaleUpperCase('tr-TR')||'·'}
+      </button>)}</div>
+    </nav>}
   </section>;
 }

@@ -7,12 +7,13 @@ import { PilotInbox,PilotNewChatButton } from './components/PilotInbox';
 import { RidersPicker } from './components/RidersPicker';
 import { PilotGarage } from './components/PilotGarage';
 import { PilotAttachment } from './components/PilotAttachment';
+import { PilotStaticLocation } from './components/PilotStaticLocation';
 import { PilotChatComposer } from './components/PilotChatComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff } from 'lucide-react';
 import { PilotRideTools } from './components/PilotRideTools';
-import { decodePilotLocation, encodePilotLocation, mapForPilotLocation, type PilotLocation } from './services/pilotLocation';
+import { decodePilotLocation, encodePilotLocation, type PilotLocation } from './services/pilotLocation';
 import { PilotBackupArchive } from './components/PilotBackupArchive';
 import { PilotRideGroups } from './components/PilotRideGroups';
 import { PilotCallHistory } from './components/PilotCallHistory';
@@ -89,6 +90,7 @@ function IncomingCallScreen({ call, caller, onAccept, onReject }: {
 export default function Pilot() {
   const [session,setSession] = useState(readPilotSession);
   const [peers,setPeers] = useState<Rider[]>([]);
+  const [recentRiders,setRecentRiders]=useState<Rider[]>([]);
   const [peerId,setPeerId] = useState('');
   const [messages,setMessages] = useState<Message[]>([]);
   const [draft,setDraft] = useState('');
@@ -340,7 +342,7 @@ export default function Pilot() {
     await hangUp();
     await disablePilotPush(session).catch(()=>{});
     await api('/session',session,'DELETE').catch(()=>{});
-    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);pending.current=[];
+    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setRecentRiders([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);pending.current=[];
     busyRef.current=false;setBusy('');
   }
 
@@ -459,6 +461,10 @@ export default function Pilot() {
       setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');
     }else setNotice('');
   };
+  function openRider(entry:Rider){
+    setPeers(items=>items.some(item=>item.id===entry.id)?items:[...items,{id:entry.id,name:entry.name}]);
+    select(entry.id);
+  }
   const ringingCall=incoming&&!active&&!connecting?incoming:null;
   const showPanel=connecting||active;
   const showingCall=active??incoming;
@@ -495,7 +501,7 @@ export default function Pilot() {
         <button className="biker-btn w-full rounded-xl bg-[#a43812] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
-        {!peer&&homeView==='chats'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)}/>}
+        {!peer&&homeView==='chats'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} recent={recentRiders} onRecent={openRider}/>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#332b26] bg-[#151413] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#d3c7bc]">Bildirimler</p>
@@ -516,7 +522,7 @@ export default function Pilot() {
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#645044] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        {!peer?(homeView==='chats'?<PilotInbox key={session.user.id} session={session} onSelect={entry=>{setPeers(items=>items.some(item=>item.id===entry.id)?items:[...items,{id:entry.id,name:entry.name}]);select(entry.id);}}/>:null):<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
+        {!peer?(homeView==='chats'?<PilotInbox key={session.user.id} session={session} onSelect={openRider} onRecent={setRecentRiders}/>:null):<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
           <header className="riders-chat-head">
             <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>{setHomeView('chats');select('');}}><ArrowLeft size={20}/></button>
             <span className="riders-chat-avatar" aria-hidden="true">{Array.from(peer.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
@@ -543,7 +549,7 @@ export default function Pilot() {
               return <div key={message.id} className={`flex ${mine?'justify-end':'justify-start'}`}>
                 <article data-read-message-id={mine?undefined:message.id} className={`min-w-0 max-w-[84%] rounded-xl p-3 ${mine?'bg-[#3a2116]':'bg-[#211c18]'}`}>
                   {message.replyTo&&<PilotQuote quote={message.replyTo} selfId={session.user.id} peerName={peer.name}/>}
-                  {location?<a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#645044] px-3 text-sm font-semibold" href={mapForPilotLocation(location)} target="_blank" rel="noopener noreferrer"><MapPin size={17}/>Konumu Google Maps’te aç</a>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+                  {location?<PilotStaticLocation location={location}/>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
                   <PilotMessageTools message={message} mine={mine} clock={Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}
                     onReact={emoji=>void reactTo(message.id,emoji)} onReply={()=>setReplyDraft({peer:peer.id,message})}/>
                 </article>
@@ -555,7 +561,7 @@ export default function Pilot() {
           {replyDraft?.peer===peerId&&<PilotReplyDraft message={replyDraft.message} selfId={session.user.id} peerName={peer.name} onCancel={()=>setReplyDraft(null)}/>}
           <PilotChatComposer key={peer.id} draft={draft} onDraft={setDraft} onSubmit={send} busy={!!busy} toolsDisabled={!!showPanel||!!ringingCall}
             locating={locating} onStaticLocation={locate} maxBytes={fileLimit} accept={fileTypes}
-            onLiveStart={async point=>(await api<{location:LiveRow}>('/live-location',session,'POST',{peerId:peer.id,...point})).location}
+            onLiveStart={async (point,durationMinutes)=>(await api<{location:LiveRow}>('/live-location',session,'POST',{peerId:peer.id,...point,durationMinutes})).location}
             onLiveUpdate={async (id,point)=>{await api('/live-location/'+encodeURIComponent(id),session,'PATCH',point);}}
             onLiveStop={async id=>{await api('/live-location/'+encodeURIComponent(id),session,'DELETE');}}
             onFile={async file=>{

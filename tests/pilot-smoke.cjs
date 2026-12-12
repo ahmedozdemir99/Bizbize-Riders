@@ -105,7 +105,7 @@ async function launchWorkerFixture(){
   await a.getByRole('button',{name:'Konum',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
   await a.getByRole('button',{name:'Konumu gönder'}).click();
-  const locationLink=b.getByRole('link',{name:'Konumu Google Maps’te aç'});
+  const locationLink=b.getByRole('link',{name:'Google Maps’te aç',exact:true}).first();
   await locationLink.waitFor();
   const locationUrl=new URL(await locationLink.getAttribute('href'));
   assert.equal(locationUrl.hostname,'www.google.com');
@@ -113,7 +113,8 @@ async function launchWorkerFixture(){
   if(worker){
    await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
    await a.getByRole('button',{name:'Canlı konum',exact:true}).click();
-   await a.getByRole('button',{name:'15 dakika paylaş',exact:true}).click();
+   await a.getByRole('radio',{name:'1 saat',exact:true}).check();
+   await a.getByRole('button',{name:'1 saat paylaş',exact:true}).click();
    const liveAside=b.getByRole('complementary',{name:'Paylaşılan canlı konum'});
    await liveAside.getByRole('link',{name:'Google Maps’te aç'}).waitFor();
    await a.getByRole('button',{name:'Paylaşımı durdur',exact:true}).click();
@@ -130,6 +131,20 @@ async function launchWorkerFixture(){
    const fileLink=b.getByRole('link',{name:'İndir',exact:true});
    await fileLink.waitFor();
    assert.equal(await fileLink.getAttribute('download'),'rota.pdf');
+   // A small valid PNG is displayed directly in the receiving chat.
+   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
+   const choosePhoto=a.waitForEvent('filechooser');
+   await a.getByRole('button',{name:'Galeri',exact:true}).click();
+   await (await choosePhoto).setFiles({name:'test-riders.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sZ1QAAAAASUVORK5CYII=','base64')});
+   await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
+   await b.getByRole('img',{name:'test-riders.png',exact:true}).waitFor();
+   await a.getByRole('button',{name:'Ses kaydet',exact:true}).click();
+   await a.getByText('1 / 30 sn',{exact:true}).waitFor();
+   await a.getByRole('button',{name:'Kaydı bitir',exact:true}).click();
+   await a.getByRole('button',{name:'Ses kaydını gönder',exact:true}).click();
+   await b.locator('audio[aria-label="Ses kaydı"]').waitFor();
+
+
   }
 
 
@@ -177,6 +192,10 @@ async function launchWorkerFixture(){
   }
 
   await a.getByRole('button',{name:'Sürücülere dön'}).click();
+  await a.getByRole('navigation',{name:'Son görüşülen sürücüler'}).getByRole('button',{name:'Deniz sohbetini aç',exact:true}).click();
+  await a.getByRole('log',{name:'Sohbet mesajları'}).waitFor();
+  await a.getByRole('button',{name:'Sürücülere dön'}).click();
+
   assert.equal(await a.getByText('Sohbet yedeği',{exact:true}).count(),0);
   await a.getByRole('button',{name:'Ayarlar',exact:true}).click();
   await a.getByText('Sohbet yedeği',{exact:true}).waitFor();

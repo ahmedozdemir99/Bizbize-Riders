@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
-import {api,type Session} from '../services/pilot';
+import {api,type Rider,type Session} from '../services/pilot';
 
 type Thread={id:string;name:string;preview:string;mine:boolean;createdAt:string;unread:boolean};
 const time=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
@@ -11,7 +11,7 @@ const timestamp=(iso:string)=>{
  return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
 };
 
-export function PilotInbox({session,onSelect}:{session:Session;onSelect:(entry:Thread)=>void}){
+export function PilotInbox({session,onSelect,onRecent}:{session:Session;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
  const [threads,setThreads]=useState<Thread[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState(false);
@@ -22,8 +22,8 @@ export function PilotInbox({session,onSelect}:{session:Session;onSelect:(entry:T
   async function load(){
    if(!live||document.hidden||pending)return;pending=true;
    try{
-    const data=await api<{threads:Thread[]}>('/inbox',session);
-    if(live){setThreads(data.threads);setError(false);}
+    const data=await api<{threads:Thread[];recent?:Rider[]}>('/inbox',session);
+    if(live){setThreads(data.threads);onRecent(data.recent??[]);setError(false);}
    }catch{if(live)setError(true);}
    finally{pending=false;if(live)setLoading(false);}
   }
@@ -31,7 +31,7 @@ export function PilotInbox({session,onSelect}:{session:Session;onSelect:(entry:T
   const timer=setInterval(load,14000);
   document.addEventListener('visibilitychange',load);
   return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
- },[session,retry]);
+ },[session,retry,onRecent]);
  const filter=query.trim().toLocaleLowerCase('tr-TR');
  const visible=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
  return <section className="riders-bay" aria-label="Sohbetler">

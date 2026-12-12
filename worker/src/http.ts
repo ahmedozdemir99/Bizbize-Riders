@@ -1,4 +1,4 @@
-import {directInbox} from './inbox';
+import {directInbox,recentRiders} from './inbox';
 import {isDirectReaction} from '../../shared/directReactions';
 import {liveLocationRequest} from './liveLocation';
 import {attachmentJsonSize,getAttachment,postAttachment} from './attachments';
@@ -120,7 +120,10 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
         const item=await getAttachment(db,uid,attachmentRoute[1]);
         return item===null?send({error:'rate_limited'},429):item?send(item):send({error:'not_found'},404);
       }
-      if(path==='/v1/inbox'&&method==='GET')return send({threads:await directInbox(db,uid)});
+      if(path==='/v1/inbox'&&method==='GET'){
+        const [threads,recent]=await Promise.all([directInbox(db,uid),recentRiders(db,uid)]);
+        return send({threads,recent});
+      }
       if(path==='/v1/peers'&&method==='GET')return send({peers:await dbCalls.peers(db,uid)});
       if(path==='/v1/messages/read'&&method==='POST'){
         const body=await readBody(req,8192);

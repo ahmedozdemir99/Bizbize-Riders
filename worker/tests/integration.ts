@@ -98,6 +98,8 @@ const readInbox=(await call('/inbox','GET',undefined,b.token)).value.threads;
 assert.deepEqual(sentInbox.map(x=>[x.id,x.preview,x.mine,x.unread]),[[bId,'Yola çıktım.',true,false]]);
 assert.deepEqual(readInbox.map(x=>[x.id,x.preview,x.mine,x.unread]),[[aId,'Yola çıktım.',false,true]]);
 assert.deepEqual((await call('/inbox?userId='+aId,'GET',undefined,c.token)).value.threads,[]);
+assert.deepEqual((await call('/inbox','GET',undefined,a.token)).value.recent,[{id:bId,name:'Baran'}]);
+assert.deepEqual((await call('/inbox?userId='+aId,'GET',undefined,c.token)).value.recent,[]);
 
 assert.match(sent.value.message.createdAt,/^\d{4}-\d\d-\d\dT.*Z$/);
 await drain();
@@ -190,6 +192,13 @@ assert.equal(changedLive.value.location.expiresAt,live.value.location.expiresAt)
 assert.equal((await call('/live-location/'+liveId,'DELETE',undefined,a.token)).status,200);
 assert.equal((await call('/live-location/'+liveId,'PATCH',{latitude:41.01,longitude:39.01},a.token)).status,404);
 assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,b.token)).value.locations.length,0);
+assert.equal((await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39,durationMinutes:999},a.token)).status,400);
+for(const minutes of [60,480]){
+ const grant=await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39,durationMinutes:minutes},a.token);
+ assert.equal(grant.status,201);
+ const elapsed=Date.parse(grant.value.location.expiresAt)-Date.parse(grant.value.location.updatedAt);
+ assert.equal(elapsed,minutes*60000);
+}
 const expiredLive=await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39},a.token);
 await db.query("update riders.live_location set expires_at=now()-interval '1 second' where id=$1",[expiredLive.value.location.id]);
 assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,b.token)).value.locations.length,0);
