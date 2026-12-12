@@ -286,7 +286,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     </header>
     <div className="space-y-3 p-3">
       {notice&&<p className="rounded-lg border border-[#566987] bg-[#17243a] p-2 text-sm text-[#edf3ff]" role="status">{notice}</p>}
-      {group?<>
+      {group?<div key={'group:'+group.id} className="space-y-3">
         <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session} mapRequest={mapRequest}/>
         <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
         {manage&&<section aria-label="Kortej üyeleri ve yönetimi" className="space-y-3 rounded-xl border border-[#303c53] p-3">
@@ -390,7 +390,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
           <input ref={groupMessageField} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Korteje mesaj yaz…" aria-label="Kortej mesajı" maxLength={4000} className="biker-input min-w-0 flex-1 rounded-lg p-2 text-base"/>
           <button type="submit" disabled={busy||(!draft.trim()&&!gifDraft)} aria-label={gifDraft?'Kortej GIF’ini gönder':'Kortej mesajını gönder'} className="rounded-lg bg-[#a52e57] p-3 disabled:opacity-50"><Send size={18}/></button>
         </form>
-      </>:<>
+      </div>:<div key="group-list" className="space-y-3">
         <form onSubmit={create} className="space-y-2 rounded-xl border border-[#303c53] p-2">
           <label className="text-sm">Kortej adı<input value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} required placeholder="Örn. Hafta sonu sürüşü" className="biker-input mt-1 block w-full rounded-lg p-2 text-base"/></label>
           <button type="submit" disabled={busy||name.trim().length<2} className="flex items-center gap-2 rounded-lg bg-[#a52e57] px-3 py-2 text-sm disabled:opacity-50"><Plus size={16}/>Kortej oluştur</button>
@@ -440,7 +440,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
               </button>
             </div>)}
         </section>
-      </>}
+      </div>}
     </div>
   </dialog>;
 }

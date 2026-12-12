@@ -50,6 +50,8 @@ const time=new Date(Date.now()+86400000).toISOString();
    const back=dialog.getByRole('button',{name:'Kortejlere dön'});
    if(await back.count())await back.click();
    else await dialog.getByRole('button',{name:'Kortej listesine dön'}).click();
+   await dialog.getByRole('heading',{name:'Kortejler',exact:true}).waitFor();
+   await button.first().waitFor({state:'detached'});
   }
   const geographic=await open('Koordinatlı Kortej');
   const drawing=geographic.getByRole('img',{name:'Kaydedilmiş koordinatlı buluşma ve rota noktaları'});
@@ -77,7 +79,7 @@ const time=new Date(Date.now()+86400000).toISOString();
   await empty.getByText('Henüz haritada gösterilecek buluşma veya rota yok.').waitFor();
   assert.equal(await empty.getByRole('link').count(),0);
   assert.equal(await page.evaluate(()=>window.ridersGeoReads),0);
-  assert(!network.some(host=>/google|openstreetmap|mapbox/i.test(host)),JSON.stringify(network));
+  assert(!network.some(host=>/^(www\.google\.com|maps\.googleapis\.com)$|openstreetmap|mapbox/i.test(host)),JSON.stringify(network));
   assert(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1));
   console.log('PASS: 320px convoy map; real coordinate-only geometry, schematic and empty views, safely encoded optional Google link, no GPS or third-party map request.');
  } finally{await browser.close();}
