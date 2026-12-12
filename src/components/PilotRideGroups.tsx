@@ -1,6 +1,7 @@
+import {PilotGroupVoice,type RoadAlertId} from './PilotGroupVoice';
 import {PilotRideMeetup} from './PilotRideMeetup';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowLeft,MoreHorizontal,Plus,Reply,Route,Send,Smile,Trash2,Users,X} from 'lucide-react';
+import {ArrowLeft,AlertTriangle,CloudRain,Coffee,OctagonAlert,MoreHorizontal,Plus,Reply,Route,Send,Gauge,Smile,Trash2,Users,X} from 'lucide-react';
 import {api,PilotError,type Rider,type Session} from '../services/pilot';
 
 import {PilotRideQuickMessages} from './PilotRideQuickMessages';
@@ -19,6 +20,13 @@ function quoteText(text:string){
   return gif?motoGifLabel(gif):text.slice(0,160);
 }
 const clock=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
+const roadAlerts=[
+  {id:'mola',label:'Mola',text:'☕ Mola verelim.',Icon:Coffee},
+  {id:'tehlike',label:'Yolda tehlike',text:'⚠️ Yolda tehlike var. Dikkatli olun.',Icon:AlertTriangle},
+  {id:'yol-kapali',label:'Yol kapalı',text:'⛔ Yol kapalı. Güzergâhı kontrol edin.',Icon:OctagonAlert},
+  {id:'yavasla',label:'Yavaşlayın',text:'⚠️ Lütfen yavaşlayın ve takip mesafesini koruyun.',Icon:Gauge},
+  {id:'yagis',label:'Yağış var',text:'🌧️ Yağış var. Yol kaygan olabilir.',Icon:CloudRain},
+] as const satisfies readonly {id:RoadAlertId;label:string;text:string;Icon:typeof Coffee}[];
 const route='/ride-groups';
 const path=(id:string,action:string)=>route+'/'+encodeURIComponent(id)+'/'+action;
 
@@ -30,6 +38,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const bottom=useRef<HTMLDivElement>(null);
   const quickMessages=useRef<HTMLDetailsElement>(null);
   const motoPicker=useRef<HTMLDetailsElement>(null);
+  const roadAlertDetails=useRef<HTMLDetailsElement>(null);
   const groupMessageField=useRef<HTMLInputElement>(null);
   const [groups,setGroups]=useState<Group[]>([]);
   const [listManage,setListManage]=useState(false);
@@ -54,6 +63,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const [replyDraft,setReplyDraft]=useState<GroupQuote|null>(null);
   const [gifDraft,setGifDraft]=useState<MotoGifId|null>(null);
   const [toolsMessage,setToolsMessage]=useState('');
+  const [mapRequest,setMapRequest]=useState(0);
   const activeId=selected?.id||'';
   const group=groups.find(item=>item.id===activeId)||selected;
   const pendingGroups=groups.filter(item=>chosen.includes(item.id));
@@ -105,9 +115,20 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
 
   const open=(item:Group|null)=>{
     activeRef.current=item?.id||'';
-    setDeleteArchived(null);
+    setDeleteArchived(null);setMapRequest(0);
     setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setReplyDraft(null);setGifDraft(null);setToolsMessage('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
+  function prepareRoadAlert(id:RoadAlertId){
+    if(busyRef.current)return;
+    if(gifDraft){setNotice('Önce seçili GIF’i gönder veya kaldır, sonra yol uyarısını seç.');return;}
+    const alert=roadAlerts.find(item=>item.id===id);
+    if(!alert)return;
+    const next=draft.trim()?draft.trimEnd()+' '+alert.text:alert.text;
+    if(next.length>4000){setNotice('Uyarıyı eklemek için mesajı biraz kısalt.');return;}
+    setNotice('');setDraft(next);
+    if(roadAlertDetails.current)roadAlertDetails.current.open=false;
+    groupMessageField.current?.focus();
+  }
   async function act(work:()=>Promise<void>,error:string){
     if(busyRef.current)return;
     busyRef.current=true;mutationRef.current++;setBusy(true);setNotice('');
@@ -266,7 +287,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     <div className="space-y-3 p-3">
       {notice&&<p className="rounded-lg border border-[#566987] bg-[#17243a] p-2 text-sm text-[#edf3ff]" role="status">{notice}</p>}
       {group?<>
-        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session}/>
+        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session} mapRequest={mapRequest}/>
         <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
         {manage&&<section aria-label="Kortej üyeleri ve yönetimi" className="space-y-3 rounded-xl border border-[#303c53] p-3">
           {group.owner&&<form onSubmit={renameGroup} className="flex flex-wrap items-end gap-2">
@@ -329,6 +350,19 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             groupMessageField.current?.focus();
           }}/></div>
         </details>
+        <details key={'alerts:'+group.id} ref={roadAlertDetails} className="rounded-lg border border-[#836449] px-2">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#ffe0a4] [&::-webkit-details-marker]:hidden">
+            <AlertTriangle size={16} aria-hidden="true"/> Hazır yol uyarıları
+          </summary>
+          <div aria-label="Yol uyarısı seçenekleri" className="grid grid-cols-2 gap-1.5 pb-2">
+            <p className="col-span-2 text-xs leading-relaxed text-[#c5d2e6]">Yalnızca güvenle durduğunda kullan. Uyarı taslağa eklenir; gönderene kadar kimseye gitmez.</p>
+            {roadAlerts.map(({id,label,Icon})=><button type="button" key={id} disabled={busy} onClick={()=>prepareRoadAlert(id)}
+              className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border border-[#836449] bg-[#403122] px-2 py-1 text-left text-xs font-semibold text-[#fff0cd] hover:bg-[#563e25] disabled:opacity-50">
+              <Icon size={16} className="shrink-0 text-[#ffcd77]" aria-hidden="true"/>{label}
+            </button>)}
+          </div>
+        </details>
+        <PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>
         {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>
             <p className="truncate text-xs text-[#d3deef]">{quoteText(replyDraft.text)}</p></div>
