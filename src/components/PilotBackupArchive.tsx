@@ -56,7 +56,7 @@ export function PilotBackupArchive({conversation}: Props) {
   const filtered=chats?.filter(chat=>chat.id===activeId || !term || (chat.title+' '+chat.kind).toLocaleLowerCase('tr').includes(term))||[];
   return (
     <section className="my-3 rounded-2xl border border-zinc-800 bg-zinc-950 text-zinc-100">
-      <button type="button" aria-expanded={open} className="flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left font-semibold text-orange-100"
+      <button type="button" aria-expanded={open} className="flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left font-semibold text-[#edf3ff]"
         onClick={()=>{if(open)clear();setOpen(!open);}}>
         <span className="flex items-center gap-2"><Archive size={18} aria-hidden="true"/>Sohbet yedeği</span>
         {open&&<X size={17} aria-hidden="true"/>}
@@ -64,7 +64,7 @@ export function PilotBackupArchive({conversation}: Props) {
       {open&&<div className="space-y-3 border-t border-zinc-800 px-4 py-4">
         <p className="text-sm text-zinc-300">Eski BizBize Riders v2 yedeğini burada okuyabilirsin. Dosya yüklenmez, bu cihazdan çıkmaz ve mevcut sohbetlerle birleştirilmez.</p>
         <div className="flex flex-wrap gap-2">
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 font-semibold text-white focus-within:outline-2 focus-within:outline-offset-2">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-[#a52e57] px-3 py-2 font-semibold text-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#a5d4ff]">
             <FileUp size={17} aria-hidden="true"/>V2 yedeğini aç
             <input type="file" accept=".json,application/json" className="sr-only" aria-label="V2 yedeğini aç" onChange={event=>void read(event)} />
           </label>
@@ -76,7 +76,7 @@ export function PilotBackupArchive({conversation}: Props) {
           {chats&&<button type="button" onClick={clear} className="min-h-11 rounded-xl border border-zinc-700 px-3 py-2 text-sm">Arşivi kapat</button>}
         </div>
         {conversation&&<p className="text-xs text-zinc-400">İndirme, bu ekrandaki son 100 mesaja kadar içerir. JSON dosyası şifrelenmez.</p>}
-        {(busy||notice)&&<p role="status" className="text-sm text-orange-200">{busy?'Yedek okunuyor…':notice}</p>}
+        {(busy||notice)&&<p role="status" className="text-sm text-[#c5d2e6]">{busy?'Yedek okunuyor…':notice}</p>}
         {!!chats?.length&&<>
           <div className="grid gap-2 sm:grid-cols-2">
             {chats.length>6&&<label className="flex min-w-0 flex-col gap-1 text-sm">Sohbet ara
@@ -97,7 +97,7 @@ export function PilotBackupArchive({conversation}: Props) {
               {current.entries.slice(0,visibleCount).map((entry,index)=><li key={current.id+':'+index}
                 className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
-                  <span className="break-words font-semibold text-orange-200">{entry.sender}</span>
+                  <span className="break-words font-semibold text-[#c5d2e6]">{entry.sender}</span>
                   {entry.time!==null&&<time className="text-zinc-400">{archiveDate.format(entry.time)}</time>}
                 </div>
                 {entry.deleted?<p className="text-sm italic text-zinc-400">Silinmiş mesaj</p>:

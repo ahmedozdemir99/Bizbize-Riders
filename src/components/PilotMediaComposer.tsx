@@ -143,7 +143,7 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
   }
   const cancel=()=>{cancelCapture();setState('ready');setElapsed(0);setError('');};
   const button='inline-flex min-h-11 items-center gap-2 rounded-xl border border-zinc-700 px-3 py-2 text-sm disabled:opacity-50';
-  const accent='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
+  const accent='inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#a52e57] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
   return <>
     {compact&&<>
       <input ref={gallery} type="file" hidden aria-label="Galeriden seç" disabled={disabled} accept={galleryTypes||'image/*,video/*'} onChange={choose}/>
@@ -163,7 +163,7 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
       <button type="button" onClick={cancel} className={button}>İptal</button>
     </div>}
     {(state==='recording'||state==='finishing')&&<div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-orange-200">{state==='finishing'?'Kayıt hazırlanıyor…':elapsed+' / '+limit+' sn'}</span>
+      <span className="text-sm text-[#c5d2e6]">{state==='finishing'?'Kayıt hazırlanıyor…':elapsed+' / '+limit+' sn'}</span>
       {state==='recording'&&<button type="button" onClick={finish} className={accent}><Square size={16} aria-hidden="true"/>Kaydı bitir</button>}
       <button type="button" onClick={cancel} className={button}>Kaydı iptal et</button>
     </div>}
@@ -179,7 +179,7 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
         </button>
       </div>
     </section>}
-    {error&&<div className="flex items-center gap-2"><p role="status" className="flex-1 text-sm text-orange-200">{error}</p>
+    {error&&<div className="flex items-center gap-2"><p role="status" className="flex-1 text-sm text-rose-200">{error}</p>
       {compact&&!draft&&<button type="button" aria-label="Dosya ve ses uyarısını kapat" onClick={()=>setError('')} className={button}><X size={16}/></button>}</div>}
   </div>}
   </>;

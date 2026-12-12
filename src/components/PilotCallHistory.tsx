@@ -74,7 +74,7 @@ export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>
     onCancel={event=>{event.preventDefault();if(working)return;if(selection)setSelection(null);else onClose();}}
     className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
     <header className="sticky top-0 flex items-start gap-3 border-b border-[#303c53] bg-[#101827] p-4">
-      <History className="mt-1 text-orange-400" size={21} aria-hidden="true"/>
+      <History className="mt-1 text-[#a5d4ff]" size={21} aria-hidden="true"/>
       <div className="min-w-0 flex-1"><h2 id="riders-call-history" className="text-lg font-semibold">Arama geçmişi</h2>
       <p className="text-xs text-[#c5d2e6]">Son 50 kayıt · yalnızca senin hesabında</p></div>
       <button type="button" onClick={onClose} disabled={working} autoFocus aria-label="Arama geçmişini kapat"
@@ -108,7 +108,7 @@ export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>
           const Icon=call.kind==='video'?Video:Phone;
           const when=Number.isFinite(Date.parse(call.createdAt))?date.format(new Date(call.createdAt)):'';
           return <li key={call.id} className="flex items-center gap-2 py-3 sm:gap-3">
-            <Icon size={18} aria-hidden="true" className="shrink-0 text-orange-400"/>
+            <Icon size={18} aria-hidden="true" className="shrink-0 text-[#a5d4ff]"/>
             <div className="min-w-0 flex-1"><p className="break-words font-medium">{call.peerName}</p>
             <p className="text-xs text-[#c5d2e6]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p>
             {when&&<time dateTime={call.createdAt} className="text-xs text-[#c5d2e6]">{when}</time>}</div>

@@ -31,3 +31,16 @@ export function SpeedDial({speed}:{speed:number|null}){
    {raw!==null&&<g transform={`rotate(${angle} 76 67)`}><path d="M76 67H31" className="riders-speed-needle" strokeWidth="2.4" strokeLinecap="round"/><circle cx="76" cy="67" r="3.1" className="riders-speed-pivot"/></g>}
  </svg>;
 }
+
+/** Tonal, filled side silhouette used only as a decorative watermark. */
+export function MotorcycleWatermark(){
+ return <svg className="riders-garage-watermark" viewBox="0 0 360 146" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+  <g fill="currentColor" fillRule="evenodd">
+   <path d="M69 67a36 36 0 1 0 0 72 36 36 0 0 0 0-72Zm0 11a25 25 0 1 1 0 50 25 25 0 0 1 0-50Z"/>
+   <path d="M286 67a36 36 0 1 0 0 72 36 36 0 0 0 0-72Zm0 11a25 25 0 1 1 0 50 25 25 0 0 1 0-50Z"/>
+   <path d="M68 99 132 86l-12-18-35-7-39-10c-4-1-1-7 3-7l49 4 39 9 15-8 13-16c6-7 15-10 24-9l30 6 18 14 12 2 16-17 17 2 10 9-15 8-15-2-8 8 35 45-6 7-38-45-17 2-10 10-18 3-8 22-26 16-30-2-13-15-63 11Z"/>
+   <path d="M243 54 228 32l8-14 14-7 16 2-2 5-14-1-12 12 16 17ZM137 106l-29 15-37 2 3 6 38-1 37-14ZM258 80c8-11 21-17 35-16 9 0 18 3 25 9l-4 5c-13-9-34-10-49 6Z"/>
+   <circle cx="69" cy="103" r="6"/><circle cx="286" cy="103" r="6"/>
+  </g>
+ </svg>;
+}

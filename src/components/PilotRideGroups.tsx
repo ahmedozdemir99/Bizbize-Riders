@@ -199,13 +199,13 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   return <dialog ref={dialog} onCancel={onClose} aria-labelledby="pilot-groups-title"
     className="fixed inset-0 m-auto max-h-[87dvh] w-[min(94vw,38rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/75">
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[#303c53] bg-[#101827] p-3">
-      {group?<button type="button" onClick={()=>open(null)} className="rounded-lg border border-[#566987] p-2" aria-label="Kortej listesine dön"><ArrowLeft size={18}/></button>:<Users size={23} className="text-orange-400" aria-hidden="true"/>}
+      {group?<button type="button" onClick={()=>open(null)} className="rounded-lg border border-[#566987] p-2" aria-label="Kortej listesine dön"><ArrowLeft size={18}/></button>:<Users size={23} className="text-[#a5d4ff]" aria-hidden="true"/>}
       <div className="min-w-0 flex-1"><h2 id="pilot-groups-title" className="break-words text-lg font-semibold">{group?.name||'Kortejler'}</h2>
       <p className="text-xs text-[#c5d2e6]">{group?group.memberCount+' üye':'Yalnızca davetle katılım'}</p></div>
       <button type="button" autoFocus onClick={onClose} className="rounded-lg border border-[#566987] p-2" aria-label="Kortejleri kapat"><X size={18}/></button>
     </header>
     <div className="space-y-3 p-3">
-      {notice&&<p className="rounded-lg border border-orange-900 bg-orange-950/40 p-2 text-sm text-orange-100" role="status">{notice}</p>}
+      {notice&&<p className="rounded-lg border border-[#566987] bg-[#17243a] p-2 text-sm text-[#edf3ff]" role="status">{notice}</p>}
       {group?<>
         <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session}/>
         <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
@@ -240,8 +240,8 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
         </form>}
         <div role="log" aria-label="Kortej mesajları" className="max-h-[40dvh] min-h-[20dvh] space-y-2 overflow-y-auto rounded-xl border border-[#303c53] p-2">
           {!messages.length&&<p className="p-2 text-sm text-[#c5d2e6]">{messagesLoaded?'Henüz mesaj yok.':'Mesajlar yükleniyor…'}</p>}
-          {messages.map(message=><article key={message.id} className={'max-w-[90%] rounded-xl p-2 '+(message.senderId===session.user.id?'ml-auto bg-orange-950':'mr-auto bg-[#17243a]')}>
-            <p className="break-words text-xs font-semibold text-orange-300">{message.senderId===session.user.id?'Sen':message.senderName||'Sürücü'}</p>
+          {messages.map(message=><article key={message.id} className={'max-w-[90%] rounded-xl p-2 '+(message.senderId===session.user.id?'ml-auto bg-[#522440]':'mr-auto bg-[#17243a]')}>
+            <p className="break-words text-xs font-semibold text-[#ffd5e3]">{message.senderId===session.user.id?'Sen':message.senderName||'Sürücü'}</p>
             <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
             {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
           </article>)}<div ref={bottom}/>

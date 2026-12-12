@@ -295,11 +295,11 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
           onClick={() => setIsLocationModalOpen(false)}
         >
           <div 
-            className="bg-zinc-900 border border-orange-500/40 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4"
+            className={`rounded-3xl border p-5 max-w-sm w-full shadow-2xl space-y-4 ${cockpit?'bg-[#172138] border-[#566987]':'bg-zinc-900 border-orange-500/40'}`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-              <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
+              <div className={`flex items-center gap-2 font-bold text-sm ${cockpit?'text-[#a5d4ff]':'text-orange-400'}`}>
                 <MapPin className="w-4 h-4" />
                 <span>Hava Durumu Konumunu Seç</span>
               </div>
@@ -322,7 +322,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
 
             {/* Search Input */}
             <form onSubmit={handleSearchCity} className="flex gap-1.5">
-              <div className="flex items-center gap-2 bg-zinc-950 px-3 py-2 rounded-xl border border-zinc-800 flex-1">
+              <div className={`flex items-center gap-2 bg-zinc-950 px-3 py-2 rounded-xl border border-zinc-800 flex-1 min-w-0 ${cockpit?'focus-within:border-[#7cb9ee] focus-within:ring-1 focus-within:ring-[#7cb9ee]':''}`}>
                 <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                 <input
                   type="text"
@@ -335,7 +335,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
               <button
                 type="submit"
                 disabled={isSearching}
-                className="py-2 px-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs shrink-0 disabled:opacity-50"
+                className={`py-2 px-3 rounded-xl text-white font-bold text-xs shrink-0 disabled:opacity-50 ${cockpit?'bg-[#a52e57] hover:bg-[#bb416b]':'bg-orange-600 hover:bg-orange-500'}`}
               >
                 {isSearching ? '...' : 'Ara'}
               </button>
@@ -349,10 +349,10 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
                   <button
                     key={i}
                     onClick={() => handleSelectLocation(r)}
-                    className="w-full text-left px-3 py-2 rounded-xl bg-zinc-950 hover:bg-orange-600/20 border border-zinc-800 text-xs text-zinc-200 hover:text-white flex items-center justify-between transition"
+                    className={`w-full text-left px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 hover:text-white flex items-center justify-between transition ${cockpit?'hover:bg-[#293b5d]':'hover:bg-orange-600/20'}`}
                   >
                     <span className="truncate">{r.name}</span>
-                    <span className="text-orange-400 text-[10px]">Seç →</span>
+                    <span className={`text-[10px] ${cockpit?'text-[#a5d4ff]':'text-orange-400'}`}>Seç →</span>
                   </button>
                 ))}
               </div>
@@ -368,7 +368,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
                     onClick={() => handleSelectLocation(loc)}
                     className={`px-2.5 py-2 rounded-xl border text-xs text-left truncate transition ${
                       weather?.locationName.includes(loc.name.split(',')[0])
-                        ? 'bg-orange-600/20 border-orange-500 text-orange-400 font-bold'
+                        ? (cockpit?'bg-[#233955] border-[#6394bd] text-[#b7dfff] font-bold':'bg-orange-600/20 border-orange-500 text-orange-400 font-bold')
                         : 'bg-zinc-950/80 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                     }`}
                   >

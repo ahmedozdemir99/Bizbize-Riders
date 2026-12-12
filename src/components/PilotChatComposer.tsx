@@ -121,7 +121,7 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
             onClick={()=>{closeSheet();onStaticLocation();}}/>
           <Tile name="Canlı konum" icon={<Radio size={20}/>} colors="bg-teal-900/75 text-teal-100" disabled={liveActive||locked}
             onClick={()=>{closeSheet();live.current?.openConsent();}}/>
-          <Tile name="Emoji" icon={<Smile size={20}/>} colors="bg-amber-900/75 text-amber-100" onClick={()=>setSheet('emoji')}/>
+          <Tile name="Emoji" icon={<Smile size={20}/>} colors="bg-[#4d426a] text-[#f1e7ff]" onClick={()=>setSheet('emoji')}/>
         </div>}
       </div>
     </dialog>

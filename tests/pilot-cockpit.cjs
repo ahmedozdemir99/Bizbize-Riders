@@ -24,7 +24,11 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   await speed.getByText('GPS kapalı').waitFor();
   const garage=p.getByRole('region',{name:'Riders garajı'});
   assert.equal(await garage.locator('.riders-garage-logo').count(),1);
-  assert.equal(await garage.locator('.riders-garage-bike').count(),0);
+  const silhouette=garage.locator('.riders-garage-watermark');
+  const art=await silhouette.boundingBox(), controls=await garage.getByRole('button',{name:'Kortejler'}).boundingBox();
+  assert(art&&controls&&art.y+art.height<=controls.y,'watermark stays above garage actions');
+  assert(await silhouette.evaluate(e=>Number(getComputedStyle(e).opacity)<0.2&&getComputedStyle(e).pointerEvents==='none'));
+
   const inbox=p.getByRole('region',{name:'Sohbetler',exact:true});
   assert.equal(await inbox.count(),0);
   await p.getByRole('button',{name:'Deniz sohbetini aç'}).waitFor();

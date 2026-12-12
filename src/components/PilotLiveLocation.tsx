@@ -43,7 +43,7 @@ function sample(position:GeolocationPosition):LivePoint|null {
 }
 
 const control='inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#566987] px-3 py-2 text-sm disabled:opacity-50';
-const confirmControl='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const confirmControl='inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#a52e57] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
 export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUpdate,onStop,disabled=false}:Props) {
   const [state,setState]=useState<State>('idle');

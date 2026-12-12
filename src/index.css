@@ -453,3 +453,27 @@
  border-color:#eaf1ff;
  box-shadow:inset 0 0 0 1px #eaf1ff5c,inset 0 -2px #080f235a,0 3px 8px #060b167c;
 }
+
+/* The soft, filled watermark is confined to the upper artwork area. */
+.riders-garage-body {position:relative;isolation:isolate;}
+.riders-garage-watermark {
+  position:absolute;z-index:-1;inset-block:0;right:clamp(2.2rem,16vw,5.75rem);
+  width:min(60%,16rem);height:100%;display:block;
+  color:#a6c8f0;opacity:.14;pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 24%,#000 88%,transparent);
+}
+
+/* Keep app-level scrollbars and native input affordances in the Riders palette. */
+html:has(.riders-pilot-skin), .riders-pilot-skin {
+  color-scheme:dark;
+  accent-color:#c46088;
+  scrollbar-color:#78577f #111827;
+}
+html:has(.riders-pilot-skin)::-webkit-scrollbar-track,
+.riders-pilot-skin ::-webkit-scrollbar-track {background:#111827;}
+html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb,
+.riders-pilot-skin ::-webkit-scrollbar-thumb {background:#78577f;}
+html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
+.riders-pilot-skin ::-webkit-scrollbar-thumb:hover {background:#a87ba7;}
+.riders-pilot-skin .biker-input:is(:focus,:focus-within) {border-color:#7cb9ee;box-shadow:0 0 0 2px #7cb9ee4a;}
+.riders-pilot-skin :is(button,a,input,textarea,select,summary):focus-visible {outline-color:#a5d4ff;}
