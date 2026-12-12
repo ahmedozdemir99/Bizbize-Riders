@@ -13,11 +13,14 @@
     "test:notifications": "node tests/notifications.cjs",
     "test:ios": "node tests/ios-smoke.cjs",
     "push:keys": "node scripts/generate-push-keys.mjs",
-    "test:push": "tsx tests/push-backend.ts && tsx tests/push-sql.ts",
+    "test:push": "node --import tsx tests/push-backend.ts && node --import tsx tests/push-sql.ts && node --import tsx tests/push-fcm.ts",
     "test:push-client": "node tests/web-push-client.cjs",
-    "push:editor": "node scripts/build-push-editor.mjs"
+    "push:editor": "node scripts/build-push-editor.mjs",
+    "android:sync": "npm run build && cap sync android && node scripts/prune-android-assets.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1",
     "@google/genai": "^2.4.0",
     "@supabase/supabase-js": "^2.119.0",
     "@tailwindcss/vite": "^4.3.3",
@@ -31,6 +34,7 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.7.1",
     "@electric-sql/pglite": "^0.5.16",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",

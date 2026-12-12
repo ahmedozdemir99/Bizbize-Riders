@@ -29,6 +29,13 @@ function validateSubscription(value) {
   if (decode(value.keys.p256dh) !== 65 || decode(value.keys.auth) !== 16) throw new Error("invalid_subscription_keys");
   return { endpoint: value.endpoint, p256dh: value.keys.p256dh, auth: value.keys.auth };
 }
+function validAndroidToken(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_:-]{20,1024}$/.test(value);
+}
+function androidEndpoint(token) {
+  if (!validAndroidToken(token)) throw new Error("invalid_android_token");
+  return "fcm:" + token;
+}
 function groupPreferences(value) {
   if (!Array.isArray(value) || value.length > 100 || value.some((id) => typeof id !== "string" || !id || id.length > 200)) throw new Error("invalid_preferences");
   return [...new Set(value)];
@@ -43,6 +50,9 @@ function makePayload(job, row, now) {
   if (job.event_type === "call") {
     if (row.status !== "ringing" || row.caller_id !== job.actor_uid) return null;
     return { ...base, type: "call", title: row.type === "video" ? "Gelen g\xF6r\xFCnt\xFCl\xFC arama" : "Gelen sesli arama", body: "Bir s\xFCr\xFCc\xFC sizi ar\u0131yor.", callId: row.id };
+  }
+  if (job.event_type === "android-call-accepted" && row.status === "connected" && row.callee_id === job.actor_uid) {
+    return { ...base, type: "call-ended", title: "Arama yan\u0131tland\u0131", body: "Arama ba\u015Fka bir cihazda yan\u0131tland\u0131.", callId: row.id };
   }
   if (job.event_type === "call-ended") {
     if (!["ended", "rejected", "missed"].includes(row.status) || ![row.caller_id, row.callee_id].includes(job.actor_uid)) return null;
@@ -108,48 +118,81 @@ async function sameSecret(a, b) {
 function createHandler(gateway) {
   return async (request) => {
     const origin2 = request.headers.get("origin");
+    const allowedOrigin = origin2 && (origin2 === gateway.origin || origin2 === gateway.androidOrigin) ? origin2 : null;
     const headers = {
       "content-type": "application/json",
       "cache-control": "no-store",
       vary: "Origin",
-      ...origin2 === gateway.origin ? { "access-control-allow-origin": gateway.origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, apikey, content-type" } : {}
+      ...allowedOrigin ? { "access-control-allow-origin": allowedOrigin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, apikey, content-type" } : {}
     };
     const reply = (status, body) => new Response(JSON.stringify(body), { status, headers });
-    if (origin2 && origin2 !== gateway.origin) return reply(403, { error: "origin_not_allowed" });
+    if (origin2 && !allowedOrigin) return reply(403, { error: "origin_not_allowed" });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    if (request.method === "GET") return reply(200, { publicKey: gateway.publicKey });
+    if (request.method === "GET") return gateway.webReady === false ? reply(503, { error: "push_not_configured" }) : reply(200, { publicKey: gateway.publicKey });
     if (request.method !== "POST") return reply(405, { error: "method_not_allowed" });
     try {
       if (Number(request.headers.get("content-length") || 0) > 16384) return reply(413, { error: "request_too_large" });
       const text = await request.text();
       if (new TextEncoder().encode(text).length > 16384) return reply(413, { error: "request_too_large" });
       const body = JSON.parse(text);
+      if (!body || typeof body !== "object" || typeof body.action !== "string") return reply(400, { error: "invalid_request" });
       if (body.action === "dispatch") {
         if (!gateway.workerSecret || !await sameSecret(request.headers.get("x-push-worker-secret") || "", gateway.workerSecret)) return reply(401, { error: "unauthorized_worker" });
         return reply(200, await dispatchOne(gateway.repo, gateway.send));
       }
-      const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+      const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
       const userId = token ? await gateway.authenticate(token) : null;
       if (!userId) return reply(401, { error: "authentication_required" });
+      if (body.action.startsWith("android-")) {
+        if (origin2 && origin2 !== gateway.androidOrigin) return reply(403, { error: "origin_not_allowed" });
+        if (!gateway.androidReady || !gateway.subscribeAndroid) return reply(503, { error: "android_push_not_configured" });
+        const endpoint = androidEndpoint(body.token);
+        if (body.action === "android-subscribe") {
+          const id = await gateway.subscribeAndroid(userId, endpoint, groupPreferences(body.blockedIds || []));
+          return reply(200, { id, userId, subscribed: true, ok: true });
+        }
+        if (body.action === "android-unsubscribe") {
+          await gateway.remove(userId, endpoint);
+          return reply(200, { subscribed: false, ok: true });
+        }
+        if (body.action === "android-preferences") {
+          await gateway.preferences(userId, endpoint, [], groupPreferences(body.blockedIds || []));
+          return reply(200, { updated: true, ok: true });
+        }
+        if (body.action === "android-status" || body.action === "android-test") {
+          const subscription = await gateway.own(userId, endpoint);
+          if (body.action === "android-status") return reply(200, { subscribed: !!subscription, userId });
+          if (!subscription) return reply(404, { error: "subscription_not_found" });
+          const now = Date.now();
+          const status = await gateway.send(subscription, { type: "test", eventId: crypto.randomUUID(), eventAt: now, title: "Bildirim denemesi", body: "Android bildirim g\xF6nderimi \xE7al\u0131\u015F\u0131yor.", expiresAt: now + 6e4 }, 60);
+          if (status === 410) await gateway.repo.removeSubscription(subscription.id);
+          return reply(status >= 200 && status < 300 ? 200 : 502, { accepted: status >= 200 && status < 300 });
+        }
+        return reply(400, { error: "unknown_action" });
+      }
+      if (gateway.webReady === false) return reply(503, { error: "push_not_configured" });
       if (body.action === "subscribe") {
         const subscription = validateSubscription(body.subscription);
         const id = await gateway.save(userId, subscription, groupPreferences(body.groupIds || []), groupPreferences(body.blockedIds || []));
         return reply(200, { id, userId, subscribed: true });
       }
       if (body.action === "unsubscribe") {
-        if (typeof body.endpoint !== "string") return reply(400, { error: "invalid_endpoint" });
+        if (!validEndpoint(body.endpoint)) return reply(400, { error: "invalid_endpoint" });
         await gateway.remove(userId, body.endpoint);
         return reply(200, { subscribed: false });
       }
       if (body.action === "preferences") {
+        if (!validEndpoint(body.endpoint)) return reply(400, { error: "invalid_endpoint" });
         await gateway.preferences(userId, body.endpoint, groupPreferences(body.groupIds || []), groupPreferences(body.blockedIds || []));
         return reply(200, { updated: true });
       }
       if (body.action === "status") {
+        if (!validEndpoint(body.endpoint)) return reply(400, { error: "invalid_endpoint" });
         const subscription = await gateway.own(userId, body.endpoint);
         return reply(200, { subscribed: !!subscription, userId });
       }
       if (body.action === "test") {
+        if (!validEndpoint(body.endpoint)) return reply(400, { error: "invalid_endpoint" });
         const subscription = await gateway.own(userId, body.endpoint);
         if (!subscription) return reply(404, { error: "subscription_not_found" });
         const status = await gateway.send(subscription, { type: "message", eventId: crypto.randomUUID(), eventAt: Date.now(), title: "Bildirim denemesi", body: "Web Push g\xF6nderimi \xE7al\u0131\u015F\u0131yor.", chatId: "global", expiresAt: Date.now() + 6e4 }, 60);
@@ -164,6 +207,94 @@ function createHandler(gateway) {
       console.error("Push request failed");
       return reply(503, { error: "push_service_unavailable" });
     }
+  };
+}
+
+// supabase/functions/push/fcm.ts
+var tokenEndpoint = "https://oauth2.googleapis.com/token";
+var encoder = new TextEncoder();
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function encode(value) {
+  return base64url(encoder.encode(JSON.stringify(value)));
+}
+function parseFcmCredentials(value) {
+  if (!value) return null;
+  try {
+    const obj = JSON.parse(value);
+    if (typeof obj.project_id !== "string" || typeof obj.client_email !== "string" || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(obj.project_id) || !/^[a-z0-9._%-]+@[a-z0-9.-]+\.iam\.gserviceaccount\.com$/i.test(obj.client_email) || typeof obj.private_key !== "string" || !obj.private_key.startsWith("-----BEGIN PRIVATE KEY-----")) return null;
+    return { project_id: obj.project_id, client_email: obj.client_email, private_key: obj.private_key };
+  } catch {
+    return null;
+  }
+}
+function buildFcmMessage(token, payload, ttl) {
+  if (!validAndroidToken(token) || !Number.isFinite(ttl) || ttl <= 0) throw new Error("invalid_fcm_request");
+  const incoming = payload.type === "call" || payload.type === "group-call";
+  return { message: {
+    token,
+    data: Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== void 0).map(([key, value]) => [key, String(value)])),
+    android: { ttl: `${Math.ceil(Math.min(ttl, incoming ? 45 : 86400))}s`, priority: ["message", "call", "group-call", "test"].includes(payload.type) ? "high" : "normal" }
+  } };
+}
+function createFcmSender(credentials2, fetcher = fetch, now = Date.now) {
+  let access = null;
+  let pending = null;
+  async function refresh() {
+    const start = now();
+    const raw = credentials2.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+    const key = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    const iat = Math.floor(start / 1e3);
+    const assertion = encode({ alg: "RS256", typ: "JWT" }) + "." + encode({
+      iss: credentials2.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: tokenEndpoint,
+      iat,
+      exp: iat + 3600
+    });
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, encoder.encode(assertion));
+    const response = await fetcher(tokenEndpoint, { method: "POST", body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: assertion + "." + base64url(new Uint8Array(signature))
+    }), redirect: "error", signal: AbortSignal.timeout(5e3) });
+    if (!response.ok) throw new Error("fcm_oauth_failed");
+    const data = await response.json();
+    if (typeof data.access_token !== "string" || !data.access_token || !Number.isFinite(data.expires_in) || data.expires_in <= 0) throw new Error("fcm_oauth_failed");
+    access = { value: data.access_token, expires: start + Math.min(3600, data.expires_in) * 1e3 };
+    return access.value;
+  }
+  async function getAccess() {
+    if (access && access.expires - 6e4 > now()) return access.value;
+    return pending ??= refresh().finally(() => {
+      pending = null;
+    });
+  }
+  return async (token, payload, ttl) => {
+    const send2 = async (bearer2) => {
+      const remaining = payload.expiresAt === void 0 ? ttl : Math.min(ttl, Math.ceil((payload.expiresAt - now()) / 1e3));
+      if (remaining <= 0) return null;
+      return await fetcher(`https://fcm.googleapis.com/v1/projects/${credentials2.project_id}/messages:send`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + bearer2, "content-type": "application/json" },
+        body: JSON.stringify(buildFcmMessage(token, payload, remaining)),
+        redirect: "error",
+        signal: AbortSignal.timeout(5e3)
+      });
+    };
+    const bearer = await getAccess();
+    let response = await send2(bearer);
+    if (response?.status === 401) {
+      if (access?.value === bearer) access = null;
+      response = await send2(await getAccess());
+    }
+    if (!response) return 408;
+    if (response.ok) return response.status;
+    const data = await response.json().catch(() => null);
+    const details = data?.error?.details;
+    if (Array.isArray(details) && details.some((entry) => entry?.["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError" && entry.errorCode === "UNREGISTERED")) return 410;
+    if ([401, 404, 410].includes(response.status)) return 503;
+    return response.status;
   };
 }
 
@@ -182,15 +313,21 @@ function repository(db2) {
       return checked2(await db2.from(job.source_table).select("*").eq("id", job.source_id).maybeSingle());
     },
     async prepareDeliveries(job, row) {
-      let query = db2.from("push_subscriptions").select("id").neq("user_id", job.actor_uid).not("blocked_ids", "cs", `{${job.actor_uid}}`);
       const recipient = job.source_table === "calls" ? row.callee_id : row.recipient_id;
+      const callCancellation = job.source_table === "calls" && ["call-ended", "android-call-accepted"].includes(job.event_type);
+      let query = db2.from("push_subscriptions").select("id");
+      if (!callCancellation) query = query.neq("user_id", job.actor_uid);
+      if (!callCancellation || recipient !== job.actor_uid) query = query.not("blocked_ids", "cs", `{${job.actor_uid}}`);
       if (recipient) {
         if (!uuid.test(recipient)) return;
         query = query.eq("user_id", recipient);
+        if (job.event_type === "android-call-accepted") query = query.eq("transport", "fcm");
+        if (job.event_type === "call-ended" && recipient === job.actor_uid) query = query.eq("transport", "fcm");
+        if (job.source_table === "messages" && row.group_id !== "dm_" + [job.actor_uid, recipient].sort().join("_")) query = query.eq("transport", "web");
       } else {
         const group = row.group_id;
         if (!group || group.startsWith("dm_")) return;
-        query = query.contains("group_ids", [group]);
+        query = query.eq("transport", "web").contains("group_ids", [group]);
       }
       let cursor = "";
       for (; ; ) {
@@ -230,14 +367,20 @@ function repository(db2) {
 // supabase/functions/push/index.ts
 var env = (name) => Deno.env.get(name) || "";
 var origin = env("APP_ORIGIN");
-var required = ["APP_ORIGIN", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "PUSH_WORKER_SECRET", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
-var configured = required.every((name) => !!env(name));
+var baseReady = ["PUSH_WORKER_SECRET", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"].every((name) => !!env(name));
+var webReady = baseReady && ["APP_ORIGIN", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"].every((name) => !!env(name));
+var credentials = parseFcmCredentials(env("FCM_SERVICE_ACCOUNT_JSON"));
+var sendFcm = credentials ? createFcmSender(credentials) : null;
+var androidOrigin = env("ANDROID_APP_ORIGIN") || "https://localhost";
+var androidReady = baseReady && !!sendFcm;
 var db = createClient(env("SUPABASE_URL") || "https://unconfigured.invalid", env("SUPABASE_SERVICE_ROLE_KEY") || "unconfigured", { auth: { persistSession: false, autoRefreshToken: false } });
 var checked = ({ data, error }) => {
   if (error) throw new Error(error.code || "database_error");
   return data;
 };
 var send = async (subscription, payload, ttl) => {
+  if (subscription.transport === "fcm") return sendFcm ? await sendFcm(subscription.endpoint.slice(4), payload, ttl) : 503;
+  if (!webReady) return 503;
   const request = webpush.generateRequestDetails({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload), {
     TTL: Math.max(1, Math.min(ttl, 86400)),
     urgency: payload.type.includes("call") ? "high" : "normal",
@@ -250,6 +393,9 @@ var handler = createHandler({
   origin,
   publicKey: env("VAPID_PUBLIC_KEY"),
   workerSecret: env("PUSH_WORKER_SECRET"),
+  webReady,
+  androidOrigin,
+  androidReady,
   repo: repository(db),
   send,
   async authenticate(token) {
@@ -260,7 +406,7 @@ var handler = createHandler({
     const existing = checked(await db.from("push_subscriptions").select("id,user_id").eq("endpoint", subscription.endpoint).maybeSingle());
     if (existing && existing.user_id !== userId) throw new Error("subscription_owned_by_another_user");
     if (!existing) {
-      const { count, error } = await db.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", userId);
+      const { count, error } = await db.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("transport", "web");
       if (error) throw error;
       if ((count || 0) >= 5) throw new Error("subscription_limit");
     }
@@ -270,6 +416,11 @@ var handler = createHandler({
       return existing.id;
     }
     return checked(await db.from("push_subscriptions").insert(row).select("id").single()).id;
+  },
+  async subscribeAndroid(userId, endpoint, blockedIds) {
+    const { data, error } = await db.rpc("riders_register_android_push", { owner_uid: userId, target: endpoint, blocked: blockedIds });
+    if (error) throw new Error(error.code === "23505" ? "subscription_owned_by_another_user" : error.code === "P0001" && error.message === "subscription_limit" ? "subscription_limit" : error.code || "database_error");
+    return data;
   },
   async remove(userId, endpoint) {
     checked(await db.from("push_subscriptions").delete().eq("user_id", userId).eq("endpoint", endpoint));
@@ -281,4 +432,4 @@ var handler = createHandler({
     checked(await db.from("push_subscriptions").update({ group_ids: groupIds, blocked_ids: blockedIds }).eq("user_id", userId).eq("endpoint", endpoint));
   }
 });
-Deno.serve((request) => configured ? handler(request) : new Response(JSON.stringify({ error: "push_not_configured" }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+Deno.serve((request) => baseReady ? handler(request) : new Response(JSON.stringify({ error: "push_not_configured" }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } }));

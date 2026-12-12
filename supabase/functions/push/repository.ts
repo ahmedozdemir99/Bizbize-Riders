@@ -6,15 +6,25 @@ export function repository(db: any): PushRepository {
     async claimJob() { return checked(await db.rpc('push_claim_job'))?.[0] || null; },
     async getSource(job) { return checked(await db.from(job.source_table).select('*').eq('id',job.source_id).maybeSingle()); },
     async prepareDeliveries(job,row) {
-      let query = db.from('push_subscriptions').select('id').neq('user_id',job.actor_uid).not('blocked_ids','cs',`{${job.actor_uid}}`);
+      // Legacy groups are writable by old unauthenticated clients; Android direct
+      // delivery never trusts those groups or a non-canonical message route.
       const recipient = job.source_table==='calls' ? row.callee_id : row.recipient_id;
+      const callCancellation=job.source_table==='calls' && ['call-ended','android-call-accepted'].includes(job.event_type);
+      let query = db.from('push_subscriptions').select('id');
+      if (!callCancellation) query=query.neq('user_id',job.actor_uid);
+      if (!callCancellation || recipient!==job.actor_uid) query=query.not('blocked_ids','cs',`{${job.actor_uid}}`);
       if (recipient) {
         if (!uuid.test(recipient)) return;
         query = query.eq('user_id',recipient);
+        if (job.event_type==='android-call-accepted') query=query.eq('transport','fcm');
+        // Preserve old web semantics: if the callee ended it, only FCM needs the
+        // cancellation to clear copies of the incoming ring on their other devices.
+        if (job.event_type==='call-ended' && recipient===job.actor_uid) query=query.eq('transport','fcm');
+        if (job.source_table==='messages' && row.group_id!=='dm_'+[job.actor_uid,recipient].sort().join('_')) query=query.eq('transport','web');
       } else {
         const group = row.group_id;
         if (!group || group.startsWith('dm_')) return;
-        query = query.contains('group_ids',[group]);
+        query = query.eq('transport','web').contains('group_ids',[group]);
       }
       // Keyset pagination avoids silently dropping users beyond PostgREST's page size.
       let cursor = '';

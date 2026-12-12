@@ -1,6 +1,7 @@
+import { isRidersAndroid, ridersAndroid } from './androidPush';
 import type { CallRecord } from '../types';
 
-export type NotificationIntent = { callId?: string; groupCallId?: string; chatId?: string; action?: 'open' | 'reject' };
+export type NotificationIntent = { callId?: string; groupCallId?: string; chatId?: string; action?: 'open' | 'reject' | 'accept' };
 
 declare global {
   interface Window {
@@ -15,6 +16,8 @@ declare global {
 
 const shown = new Set<string>();
 export async function notifyIncomingCall(call: CallRecord) {
+  // On Android the server sends the system alert; avoid duplicate local alerts.
+  if (isRidersAndroid()) return;
   const expiresAt = new Date(call.created_at).getTime() + 45000;
   if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || shown.has(call.id)) return;
   shown.add(call.id);
@@ -39,6 +42,7 @@ export async function notifyIncomingCall(call: CallRecord) {
 
 export async function dismissCallNotification(callId: string) {
   try {
+    if (isRidersAndroid()) { await ridersAndroid.dismiss({callId}); return; }
     await window.BizBizeNotifications?.dismissCall(callId);
     if ('serviceWorker' in navigator) {
       const registration = await navigator.serviceWorker.getRegistration();

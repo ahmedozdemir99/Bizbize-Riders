@@ -42,3 +42,35 @@ const plaintext=Buffer.concat([decipher.update(ciphertext.subarray(0,-16)),decip
 assert.equal(plaintext.at(-1),2);assert.deepEqual(JSON.parse(plaintext.subarray(0,-1).toString()),payload);
 assert.equal(encrypted.headers.TTL,45);assert(String(encrypted.headers.Authorization).startsWith('vapid '));
 console.log('PASS: push gateway authentication/origin/SSRF validation, durable retry, expired/revoked delivery, deduplication and real encrypted Web Push payload');
+
+const androidToken='test_token:abcdefghijklmnopqrstuvwxyz_1234567';
+const nativeSubscription:Subscription={id:'fcm-1',user_id:'owner',endpoint:'fcm:'+androidToken,p256dh:'',auth:'',transport:'fcm'};
+let nativeSaved=false,nativeRemoved=false,nativeTests=0;
+const nativeGateway=createHandler({origin:'https://riders.test',androidOrigin:'https://localhost',publicKey:'',workerSecret:'worker-secret',androidReady:true,webReady:false,repo,
+ authenticate:async token=>token==='good'?'owner':token==='other'?'other':null,
+ save:async()=>{throw Error('not reached');},
+ subscribeAndroid:async(user,endpoint,blocked)=>{assert.equal(user,'owner');assert.equal(endpoint,nativeSubscription.endpoint);assert.deepEqual(blocked,['blocked']);nativeSaved=true;return nativeSubscription.id;},
+ remove:async(user,endpoint)=>{assert.equal(endpoint,nativeSubscription.endpoint);if(user==='owner')nativeRemoved=true;},
+ own:async(user,endpoint)=>nativeSaved&&!nativeRemoved&&user==='owner'&&endpoint===nativeSubscription.endpoint?nativeSubscription:null,
+ preferences:async()=>{},
+ send:async(s,p,ttl)=>{assert.deepEqual(s,nativeSubscription);assert.equal(p.type,'test');assert.equal(p.chatId,undefined);assert.equal(ttl,60);nativeTests++;return 200;}
+});
+const nativeRequest=(action:string,token:string,origin='https://localhost',rawToken=androidToken)=>nativeGateway(new Request('https://push.test/',{
+  method:'POST',headers:{origin,'authorization':'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({action,token:rawToken,blockedIds:['blocked'],userId:'forged'})
+}));
+assert.equal((await nativeRequest('android-subscribe','bad')).status,401);
+assert.equal((await nativeRequest('android-subscribe','good','https://evil.test')).status,403);
+assert.equal((await nativeRequest('android-subscribe','good','https://localhost','https://bad.invalid/')).status,400);
+let accepted=await nativeRequest('android-subscribe','good');
+assert.equal(accepted.status,200);assert.equal(accepted.headers.get('access-control-allow-origin'),'https://localhost');
+assert.deepEqual(await accepted.json(),{id:'fcm-1',userId:'owner',subscribed:true,ok:true});
+assert.deepEqual(await (await nativeRequest('android-status','other')).json(),{subscribed:false,userId:'other'});
+assert.equal((await nativeRequest('android-test','other')).status,404);
+assert.equal(nativeTests,0);
+assert.deepEqual(await (await nativeRequest('android-test','good')).json(),{accepted:true});
+assert.equal(nativeTests,1);
+assert.equal((await nativeRequest('android-unsubscribe','other')).status,200);
+assert(!nativeRemoved);
+assert.equal((await nativeRequest('android-unsubscribe','good')).status,200);
+assert.deepEqual(await (await nativeRequest('android-status','good')).json(),{subscribed:false,userId:'owner'});
+console.log('PASS: Android-only credentials, exact native origin, authenticated token ownership and test alert contract');

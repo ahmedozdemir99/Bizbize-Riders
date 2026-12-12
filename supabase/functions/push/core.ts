@@ -1,4 +1,4 @@
-export type Subscription = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
+export type Subscription = { transport?: 'web' | 'fcm'; id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 export type Job = { id: string; source_table: string; source_id: string; event_type: string; actor_uid: string; expires_at: string; created_at: string };
 export type PushPayload = { type: string; eventId: string; eventAt: number; title: string; body: string; callId?: string; groupCallId?: string; chatId?: string; expiresAt?: number };
 
@@ -21,6 +21,13 @@ export function validateSubscription(value: any) {
   if (decode(value.keys.p256dh) !== 65 || decode(value.keys.auth) !== 16) throw new Error('invalid_subscription_keys');
   return { endpoint:value.endpoint as string, p256dh:value.keys.p256dh as string, auth:value.keys.auth as string };
 }
+export function validAndroidToken(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_:-]{20,1024}$/.test(value);
+}
+export function androidEndpoint(token: string) {
+  if (!validAndroidToken(token)) throw new Error('invalid_android_token');
+  return 'fcm:' + token;
+}
 export function groupPreferences(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== 'string' || !id || id.length > 200)) throw new Error('invalid_preferences');
   return [...new Set(value)];
@@ -35,6 +42,9 @@ export function makePayload(job: Job, row: any, now: number): PushPayload | null
   if (job.event_type === 'call') {
     if (row.status !== 'ringing' || row.caller_id !== job.actor_uid) return null;
     return {...base,type:'call',title:row.type==='video'?'Gelen görüntülü arama':'Gelen sesli arama',body:'Bir sürücü sizi arıyor.',callId:row.id};
+  }
+  if (job.event_type === 'android-call-accepted' && row.status==='connected' && row.callee_id===job.actor_uid) {
+    return {...base,type:'call-ended',title:'Arama yanıtlandı',body:'Arama başka bir cihazda yanıtlandı.',callId:row.id};
   }
   if (job.event_type === 'call-ended') {
     if (!['ended','rejected','missed'].includes(row.status) || ![row.caller_id,row.callee_id].includes(job.actor_uid)) return null;

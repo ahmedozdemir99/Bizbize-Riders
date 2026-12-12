@@ -17,7 +17,8 @@ import {
 } from './services/supabase';
 import { isMessageForRider } from './services/messageAccess';
 import { notifyIncomingCall, dismissCallNotification, enableNotifications, type NotificationIntent } from './services/notifications';
-import {getOwnRiderIds,syncPushPreferences} from './services/webPush';
+import {isRidersAndroid,ridersAndroid} from './services/androidPush';
+import {disableWebPush,getOwnRiderIds,syncPushPreferences} from './services/webPush';
 import {NotificationSettingsModal} from './components/Modals/NotificationSettingsModal';
 import { parseBackup } from './services/backup';
 import { GroupCall } from './services/groupCall';
@@ -585,6 +586,7 @@ export default function App() {
   const handleLogout = async () => {
     if (!window.confirm('Çıkış yapmak istediğinize emin misiniz?')) return;
     const name = currentUser;
+    if (isRidersAndroid()) void disableWebPush().catch(()=>{});
     handleEndCall(); setIsAttachOpen(false); setPendingCall(null); setPendingGroupCall(null);
     activeChatRef.current = null;
     localStorage.removeItem('rider_username'); setCurrentUser(''); setActiveChatId(null);
@@ -963,9 +965,9 @@ export default function App() {
     return () => clearInterval(timer);
   }, [pendingCall?.id, soundEnabled]);
 
-  const handleAcceptIncomingCall = async () => {
-    if (!pendingCall || callSessionRef.current) return;
-    const call = pendingCall;
+  const handleAcceptIncomingCall = async (directCall?: CallRecord) => {
+    const call = directCall ?? pendingCall;
+    if (!call || callSessionRef.current) return;
     void dismissCallNotification(call.id);
     setPendingCall(null);
     if (preparingCallRef.current) return;
@@ -1062,7 +1064,10 @@ export default function App() {
         if (intent.action === 'reject') {
           const {error} = await client.from('calls').update({status:'rejected'}).eq('id',call.id).eq('callee_id',deviceId).eq('status','ringing');
           if (error) showToast('Arama reddedilemedi.'); else { setPendingCall(null); void dismissCallNotification(call.id); }
-        } else if (!callSessionRef.current && !groupCallRef.current && !preparingCallRef.current) setPendingCall(call);
+        } else if (!callSessionRef.current && !groupCallRef.current && !preparingCallRef.current) {
+          if (intent.action === 'accept' && isRidersAndroid()) await handleAcceptIncomingCall(call);
+          else setPendingCall(call);
+        }
       } else if (intent.groupCallId) {
         const {data,error}=await client.from('group_calls').select('*').eq('id',intent.groupCallId).limit(1);
         if(disposed)return;
@@ -1072,20 +1077,41 @@ export default function App() {
       } else if (intent.chatId) {
         const contact = dmContacts[intent.chatId]; const group = groupsRef.current[intent.chatId]?.info;
         if (contact || group) handleOpenChat(intent.chatId, contact?.name || group.name, contact ? '👤' : group.avatar);
+        else if (isRidersAndroid() && /^dm_[0-9a-f-]{36}_[0-9a-f-]{36}$/i.test(intent.chatId)) {
+          const pair=intent.chatId.slice(3).split('_');
+          const peer=pair.includes(deviceId)?pair.find(id=>id!==deviceId):undefined;
+          if (!peer || hiddenRiderIds.has(peer)) return;
+          const {data,error}=await client.from('profiles').select('id,name').eq('id',peer).maybeSingle();
+          if(disposed||error||!data) return;
+          setDmContacts(old=>({...old,[intent.chatId!]:{id:peer,name:data.name,avatar:'👤'}}));
+          handleOpenChat(intent.chatId,data.name,'👤');
+        }
       }
     };
     const message = (event: MessageEvent) => { if (event.data?.type === 'NOTIFICATION_INTENT') void openIntent(event.data); };
     const native = (event: Event) => void openIntent((event as CustomEvent<NotificationIntent>).detail || {});
     navigator.serviceWorker?.addEventListener('message',message);
     window.addEventListener('bizbize:notification',native);
+    const pluginListeners = isRidersAndroid() ? Promise.allSettled([
+      ridersAndroid.addListener('intent', () => { if(!disposed) void ridersAndroid.pending().then(intent=>{if(!disposed)void openIntent(intent);}).catch(()=>{}); }),
+      ridersAndroid.addListener('resumed', () => {
+        if(!disposed) void syncPushPreferences([], [...hiddenRiderIds]).catch(()=>{});
+      }),
+    ]).then(async items => {
+      if(!disposed) {
+        const intent=await ridersAndroid.pending().catch(()=>null);
+        if(!disposed&&intent)void openIntent(intent);
+      }
+      return items;
+    }) : null;
     const url = new URL(window.location.href);
     if (url.searchParams.has('call') || url.searchParams.has('groupCall') || url.searchParams.has('chat')) {
       void openIntent({callId:url.searchParams.get('call') || undefined,groupCallId:url.searchParams.get('groupCall') || undefined,chatId:url.searchParams.get('chat') || undefined,action:url.searchParams.get('action')==='reject'?'reject':'open'});
       for (const key of ['call','groupCall','chat','action']) url.searchParams.delete(key);
       window.history.replaceState({},'',url);
     }
-    return () => { disposed = true; navigator.serviceWorker?.removeEventListener('message',message); window.removeEventListener('bizbize:notification',native); };
-  }, [currentUser, deviceId, dmContacts]);
+    return () => { disposed = true; navigator.serviceWorker?.removeEventListener('message',message); window.removeEventListener('bizbize:notification',native); void pluginListeners?.then(list => list.forEach(item=>{if(item.status==='fulfilled')void item.value.remove();})); };
+  }, [currentUser, deviceId, dmContacts, hiddenRiderIds]);
 
   useEffect(()=>{
     if(!currentUser)return;
@@ -1359,7 +1385,7 @@ export default function App() {
 
       <IncomingCallModal
         call={pendingCall}
-        onAccept={handleAcceptIncomingCall}
+        onAccept={()=>void handleAcceptIncomingCall()}
         onReject={handleRejectIncomingCall}
       />
 
