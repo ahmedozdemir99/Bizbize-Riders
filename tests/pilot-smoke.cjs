@@ -99,7 +99,7 @@ async function launchWorkerFixture(){
   await b.getByRole('textbox',{name:'Mesaj'}).fill('Aldım.');
   await b.getByRole('button',{name:'Gönder'}).click();
   await a.getByText('Aldım.',{exact:true}).waitFor();
-  await a.getByRole('button',{name:'Konum paylaş'}).click();
+  await a.getByRole('button',{name:'Konum paylaş',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
   await a.getByRole('button',{name:'Konumu gönder'}).click();
   const locationLink=b.getByRole('link',{name:'Konumu Google Maps’te aç'});
@@ -107,6 +107,15 @@ async function launchWorkerFixture(){
   const locationUrl=new URL(await locationLink.getAttribute('href'));
   assert.equal(locationUrl.hostname,'www.google.com');
   assert.equal(locationUrl.searchParams.get('query'),'41.01234,39.76543');
+  if(worker){
+   await a.getByRole('button',{name:'Canlı konum paylaş',exact:true}).click();
+   await a.getByRole('button',{name:'15 dakika paylaş',exact:true}).click();
+   const liveAside=b.getByRole('complementary',{name:'Paylaşılan canlı konum'});
+   await liveAside.getByRole('link',{name:'Google Maps’te aç'}).waitFor();
+   await a.getByRole('button',{name:'Paylaşımı durdur',exact:true}).click();
+   await liveAside.waitFor({state:'hidden'});
+  }
+
   if(worker){
    await a.getByLabel('Dosya seç').setInputFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
    await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
