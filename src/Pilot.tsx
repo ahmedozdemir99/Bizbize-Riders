@@ -1,3 +1,6 @@
+import { PilotAttachment } from './components/PilotAttachment';
+import { PilotMediaComposer } from './components/PilotMediaComposer';
+import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
 import { PilotRideTools } from './components/PilotRideTools';
@@ -78,6 +81,7 @@ export default function Pilot() {
   const [session,setSession] = useState(readPilotSession);
   const [peers,setPeers] = useState<Rider[]>([]);
   const [peerId,setPeerId] = useState('');
+  const [riderQuery,setRiderQuery]=useState('');
   const [messages,setMessages] = useState<Message[]>([]);
   const [draft,setDraft] = useState('');
   const [locationPreview,setLocationPreview]=useState<{target:string;location:PilotLocation}|null>(null);
@@ -92,6 +96,7 @@ export default function Pilot() {
   const [historyOpen,setHistoryOpen] = useState(false);
   const [groupsOpen,setGroupsOpen]=useState(false);
   const [incoming,setIncoming] = useState<Call | null>(null);
+  useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);}},[incoming]);
   const [active,setActive] = useState<Call | null>(null);
   const [connecting,setConnecting] = useState(false);
   const [media,setMedia] = useState<{local?:MediaStream;remote?:MediaStream}>({});
@@ -103,6 +108,7 @@ export default function Pilot() {
   const seenCall = useRef(new Set<string>());
   const pending = useRef<Intent[]>([]);
   const peer = peers.find(rider => rider.id === peerId);
+  const shownPeers=peers.filter(rider=>rider.name.toLocaleLowerCase('tr-TR').includes(riderQuery.trim().toLocaleLowerCase('tr-TR')));
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const remoteMedia = useRef<HTMLVideoElement>(null);
@@ -463,15 +469,21 @@ export default function Pilot() {
         <PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/>
         <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
         {!peer?<section className="rounded-2xl border border-[#263954] bg-[#101a2d] p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
-          {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{peers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-[#263954] bg-[#182640] px-4 py-3 text-left font-semibold break-words hover:border-[#4974a4]" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
+          {peers.length>1&&<input className="biker-input mb-3 w-full rounded-xl p-3 text-base" aria-label="Sürücü ara" placeholder="Sürücü ara…" value={riderQuery} onChange={event=>setRiderQuery(event.target.value)}/>}
+          {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{shownPeers.length===0&&<li className="text-sm text-[#b2c5dd]">Eşleşen sürücü yok.</li>}{shownPeers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-[#263954] bg-[#182640] px-4 py-3 text-left font-semibold break-words hover:border-[#4974a4]" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
         </section>:<section className="flex max-h-[75dvh] min-h-[52dvh] flex-1 flex-col overflow-hidden rounded-2xl border border-[#263954] bg-[#101a2d]">
           <div className="flex min-w-0 items-center gap-2 border-b border-[#263954] px-3 py-2"><button className="rounded-lg border border-[#3b5573] p-2" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={18}/></button><h2 className="flex-1 truncate text-lg">{peer.name}</h2><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={18}/></button><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={18}/></button></div>
           <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları">
             {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-[#b2c5dd]">Sohbeti bir mesajla başlat.</p>}
-            {messages.map(message=>{const location=decodePilotLocation(message.text);return <div key={message.id} className={`flex ${message.senderId===session.user.id?'justify-end':'justify-start'}`}><article className={`max-w-[84%] rounded-xl p-3 ${message.senderId===session.user.id?'bg-[#4a162f]':'bg-[#182640]'}`}>{location?<a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3 text-sm font-semibold" href={mapForPilotLocation(location)} target="_blank" rel="noopener noreferrer"><MapPin size={17}/>Konumu haritada aç</a>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}<time className="mt-1 block text-right text-[11px] text-[#b2c5dd]">{Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}</time></article></div>;})}
+            {messages.map(message=>{const location=decodePilotLocation(message.text);const attached=attachmentLabel(message.text);return <div key={message.id} className={`flex ${message.senderId===session.user.id?'justify-end':'justify-start'}`}><article className={`max-w-[84%] rounded-xl p-3 ${message.senderId===session.user.id?'bg-[#4a162f]':'bg-[#182640]'}`}>{location?<a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3 text-sm font-semibold" href={mapForPilotLocation(location)} target="_blank" rel="noopener noreferrer"><MapPin size={17}/>Konumu haritada aç</a>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}<time className="mt-1 block text-right text-[11px] text-[#b2c5dd]">{Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}</time></article></div>;})}
             <div ref={bottom}/>
           </div>
           {locationPreview?.target===peerId&&<div className="flex flex-wrap items-center gap-2 border-t border-[#263954] px-3 py-2"><p className="mr-auto text-sm">Şu anki konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p><button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#3b5573] px-3 text-sm">Vazgeç</button><button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target).then(sent=>{if(sent)setLocationPreview(null);});}} className="min-h-11 rounded-lg bg-[#861d47] px-3 text-sm">Konumu gönder</button></div>}
+          {!showPanel&&!ringingCall&&<PilotMediaComposer key={peer.id} maxBytes={fileLimit} accept={fileTypes} disabled={!!busy} onSend={async file=>{
+            const target=peer.id;
+            const message=await uploadAttachment(file,target,session);
+            if(peerRef.current===target)setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);
+          }}/> }
           <form className="flex items-center gap-2 border-t border-[#263954] p-2" onSubmit={send}><button type="button" disabled={locating||!!busy} className="min-h-11 rounded-xl border border-[#3b5573] px-3 disabled:opacity-50" aria-label="Konum paylaş" onClick={locate}><MapPin size={18}/></button><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-[#861d47] p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
         </section>}
       </>}

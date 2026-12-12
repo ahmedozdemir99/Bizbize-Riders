@@ -1,8 +1,12 @@
+import {PilotRideMeetup} from './PilotRideMeetup';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowLeft,Plus,Send,Users,X} from 'lucide-react';
 import {api,PilotError,type Rider,type Session} from '../services/pilot';
 
 type Group={id:string;name:string;owner:boolean;memberCount:number};
+type Member={id:string;name:string;owner:boolean};
+type Archived={id:string;name:string};
+type Confirmation={action:'archive'|'leave'|'remove';label:string;member?:Member};
 type Invite={id:string;name:string;ownerName:string};
 type Message={id:string;senderId:string|null;senderName:string|null;text:string;createdAt:string};
 const clock=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
@@ -12,9 +16,15 @@ const path=(id:string,action:string)=>route+'/'+encodeURIComponent(id)+'/'+actio
 export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:Rider[];onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const busyRef=useRef(false);
+  const mutationRef=useRef(0);
   const activeRef=useRef('');
   const bottom=useRef<HTMLDivElement>(null);
   const [groups,setGroups]=useState<Group[]>([]);
+  const [archived,setArchived]=useState<Archived[]>([]);
+  const [members,setMembers]=useState<Member[]|null>(null);
+  const [manage,setManage]=useState(false);
+  const [rename,setRename]=useState('');
+  const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
   const [invites,setInvites]=useState<Invite[]>([]);
   const [loaded,setLoaded]=useState(false);
   const [selected,setSelected]=useState<Group|null>(null);
@@ -32,16 +42,16 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     const element=dialog.current;if(element&&!element.open)element.showModal();
     return()=>{if(element?.open)element.close();};
   },[]);
-  const fetchGroups=()=>api<{groups:Group[];invites:Invite[]}>(route,session);
+  const fetchGroups=()=>api<{groups:Group[];invites:Invite[];archived:Archived[]}>(route,session);
   const displayGroups=(data:Awaited<ReturnType<typeof fetchGroups>>)=>{
-    setGroups(data.groups);setInvites(data.invites);setLoaded(true);
+    setGroups(data.groups);setInvites(data.invites);setArchived(data.archived||[]);setLoaded(true);
   };
   useEffect(()=>{
     let alive=true,running=false;
     const refresh=async()=>{
       if(document.hidden||running||busyRef.current)return;
-      running=true;
-      try{const data=await fetchGroups();if(alive)displayGroups(data);}
+      running=true; const version=mutationRef.current;
+      try{const data=await fetchGroups();if(alive&&version===mutationRef.current)displayGroups(data);}
       catch{if(alive)setNotice('Kortej listesi alınamadı. Bağlantını kontrol et.');}
       finally{running=false;}
     };
@@ -55,9 +65,16 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     let alive=true,running=false;
     const refresh=async()=>{
       if(document.hidden||running||busyRef.current)return;
-      running=true;
-      try{const data=await api<{messages:Message[]}>(path(activeId,'messages'),session);if(alive){setMessages(data.messages);setMessagesLoaded(true);}}
-      catch{if(alive)setNotice('Kortej mesajları alınamadı.');}
+      running=true; const version=mutationRef.current;
+      try{const data=await api<{messages:Message[]}>(path(activeId,'messages'),session);if(alive&&version===mutationRef.current){setMessages(data.messages);setMessagesLoaded(true);}}
+      catch(error){
+        if(alive&&version===mutationRef.current){
+          if(error instanceof PilotError&&error.status===404){
+            setGroups(items=>items.filter(item=>item.id!==activeId));open(null);
+            setNotice('Bu kortej artık kullanılamıyor.');
+          }else setNotice('Kortej mesajları alınamadı.');
+        }
+      }
       finally{running=false;}
     };
     void refresh();const timer=setInterval(refresh,7000);
@@ -68,11 +85,11 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
 
   const open=(item:Group|null)=>{
     activeRef.current=item?.id||'';
-    setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setRider('');
+    setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
   async function act(work:()=>Promise<void>,error:string){
     if(busyRef.current)return;
-    busyRef.current=true;setBusy(true);setNotice('');
+    busyRef.current=true;mutationRef.current++;setBusy(true);setNotice('');
     try{await work();}
     catch(e){
       setNotice(e instanceof PilotError&&e.status===429?'Çok sık işlem yapıldı. Biraz bekle.':error);
@@ -108,6 +125,55 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
       if(activeRef.current===activeId){setMessages(old=>[...old.filter(m=>m.id!==data.message.id),data.message].slice(-100));setDraft('');}
     },'Mesaj gönderilemedi. Yazdığın metin duruyor.');
   }
+  const fetchMembers=(id:string)=>api<{members:Member[]}>(path(id,'roster'),session);
+  function toggleManage(){
+    if(manage){setManage(false);setConfirmation(null);return;}
+    if(!activeId||!group)return;
+    setManage(true);setMembers(null);setRename(group.name);
+    const id=activeId;
+    void fetchMembers(id).then(data=>{if(activeRef.current===id)setMembers(data.members);})
+      .catch(()=>{if(activeRef.current===id)setNotice('Üye listesi alınamadı.');});
+  }
+  async function syncAfterChange(){
+    try{displayGroups(await fetchGroups());}
+    catch{setNotice('Değişiklik kaydedildi. Liste birazdan güncellenecek.');}
+  }
+  function renameGroup(e:FormEvent){
+    e.preventDefault();if(!activeId||rename.trim().length<2)return;
+    const id=activeId;
+    void act(async()=>{
+      const result=await api<{name:string}>(path(id,'rename'),session,'POST',{name:rename});
+      setGroups(items=>items.map(item=>item.id===id?{...item,name:result.name}:item));
+      setSelected(item=>item?.id===id?{...item,name:result.name}:item);
+      if(activeRef.current===id)setNotice('Kortej adı güncellendi.');
+    },'Kortej adı değiştirilemedi.');
+  }
+  function confirm(){
+    if(!activeId||!confirmation)return;
+    const id=activeId, selectedAction=confirmation;
+    void act(async()=>{
+      await api(path(id,selectedAction.action),session,'POST',selectedAction.member?{peerId:selectedAction.member.id}:{});
+      if(activeRef.current===id){
+        setConfirmation(null);
+        if(selectedAction.action!=='remove'){
+          setGroups(items=>items.filter(item=>item.id!==id));open(null);
+          setNotice(selectedAction.action==='archive'?'Kortej arşive alındı. Mesajlar silinmedi.':'Kortejden ayrıldın.');
+        }else{
+          setMembers(items=>items?.filter(item=>item.id!==selectedAction.member?.id)||[]);
+          setNotice('Sürücü kortejden çıkarıldı.');
+        }
+      }
+      await syncAfterChange();
+    },'İşlem tamamlanamadı. Üyelik veya yönetici yetkisi değişmiş olabilir.');
+  }
+  function restore(item:Archived){
+    void act(async()=>{
+      await api(path(item.id,'restore'),session,'POST',{});
+      setArchived(items=>items.filter(g=>g.id!==item.id));
+      setNotice('Kortej arşivden geri alındı.');
+      await syncAfterChange();
+    },'Kortej açılamadı. En fazla 20 aktif kortej oluşturulabilir.');
+  }
   return <dialog ref={dialog} onCancel={onClose} aria-labelledby="pilot-groups-title"
     className="fixed inset-0 m-auto max-h-[87dvh] w-[min(94vw,38rem)] overflow-auto rounded-2xl border border-[#3b5573] bg-[#101a2d] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/75">
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[#263954] bg-[#101a2d] p-3">
@@ -119,6 +185,29 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     <div className="space-y-3 p-3">
       {notice&&<p className="rounded-lg border border-orange-900 bg-orange-950/40 p-2 text-sm text-orange-100" role="status">{notice}</p>}
       {group?<>
+        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session}/>
+        <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
+        {manage&&<section aria-label="Kortej üyeleri ve yönetimi" className="space-y-3 rounded-xl border border-[#263954] p-3">
+          {group.owner&&<form onSubmit={renameGroup} className="flex flex-wrap items-end gap-2">
+            <label className="min-w-0 flex-1 text-xs">Yeni kortej adı<input value={rename} onChange={e=>setRename(e.target.value)} minLength={2} maxLength={60} required className="biker-input mt-1 block w-full rounded-lg p-2 text-base"/></label>
+            <button disabled={busy||!!confirmation||rename.trim().length<2||rename.trim()===group.name} type="submit" className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm disabled:opacity-50">Adı değiştir</button>
+          </form>}
+          <h3 className="font-semibold">Üyeler</h3>
+          {!members?<p className="text-sm text-[#b2c5dd]">Üye listesi yükleniyor…</p>:<ul className="space-y-2">
+            {members.map(member=><li key={member.id} className="flex items-center gap-2 text-sm"><span className="min-w-0 flex-1 break-words">{member.name}{member.owner?' · Yönetici':''}</span>
+              {group.owner&&!member.owner&&<button type="button" disabled={busy||!!confirmation} className="shrink-0 rounded-lg border border-[#3b5573] px-2 py-1" onClick={()=>setConfirmation({action:'remove',member,label:member.name+' kortejden çıkarılsın mı?'})}>Çıkar<span className="sr-only">{': '+member.name}</span></button>}
+            </li>)}
+          </ul>}
+          {!confirmation&&<button type="button" disabled={busy} className="rounded-lg border border-red-800 px-3 py-2 text-sm text-red-200" onClick={()=>setConfirmation(group.owner?
+            {action:'archive',label:'Kortej kaldırılsın mı? Üyeler artık açamaz; mesajlar silinmez ve korteji arşivden geri alabilirsin.'}:
+            {action:'leave',label:'Kortejden ayrılmak istediğine emin misin? Yeniden katılmak için davet gerekir.'})}>{group.owner?'Korteji kaldır':'Kortejden ayrıl'}</button>}
+          {confirmation&&<div role="group" aria-label="İşlemi onayla" className="space-y-2 rounded-lg border border-red-900 p-2">
+            <p className="text-sm">{confirmation.label}</p><div className="flex flex-wrap gap-2">
+            <button type="button" onClick={confirm} disabled={busy} className="rounded-lg bg-red-900 px-3 py-2 text-sm">Onayla</button>
+            <button type="button" onClick={()=>setConfirmation(null)} disabled={busy} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm">Vazgeç</button></div>
+          </div>}
+        </section>}
+
         {group.owner&&peers.length>0&&<form onSubmit={invite} className="flex flex-wrap items-end gap-2 rounded-xl border border-[#263954] p-2">
           <label className="min-w-0 flex-1 text-xs">Sürücü davet et
             <select value={rider} onChange={e=>setRider(e.target.value)} className="biker-input mt-1 block w-full min-w-0 rounded-lg px-2 py-2 text-base">
@@ -151,6 +240,13 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             <button type="button" disabled={busy} className="rounded-lg border border-[#3b5573] px-2 py-2 text-sm" onClick={()=>answer(item.id,false)}>Reddet</button>
           </div>)}
         </section>}
+        {!!archived.length&&<details className="rounded-xl border border-[#263954] p-3">
+          <summary className="cursor-pointer font-medium">Arşivdeki kortejler ({archived.length})</summary>
+          <ul className="mt-2 space-y-2">{archived.map(item=><li key={item.id} className="flex items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1 break-words">{item.name}</span>
+            <button type="button" disabled={busy} onClick={()=>restore(item)} className="shrink-0 rounded-lg border border-[#3b5573] px-2 py-1">Geri al<span className="sr-only">{': '+item.name}</span></button>
+          </li>)}</ul>
+        </details>}
         <section aria-label="Kortej listesi" className="space-y-2">
           {groups.length===0?<p className="p-2 text-sm text-[#b2c5dd]">{loaded?'Henüz bir korteje katılmadın.':'Kortejler yükleniyor…'}</p>:
             groups.map(item=><button key={item.id} type="button" onClick={()=>open(item)} className="block w-full rounded-xl border border-[#263954] bg-[#182640] p-3 text-left">

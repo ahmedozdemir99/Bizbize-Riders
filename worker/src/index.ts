@@ -1,3 +1,6 @@
+import managementMigration from '../migrations/003_group_management.sql';
+import mediaMigration from '../migrations/004_direct_attachments.sql';
+import meetupMigration from '../migrations/005_ride_meetups.sql';
 import groupMigration from '../migrations/002_private_groups.sql';
 import {neon} from '@neondatabase/serverless';
 import type {Database} from './db';
@@ -30,33 +33,39 @@ function setup(env:Env) {
   const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier);
   return state={envKey,app,db,notifier};
 }
-// Fixed additive migration for this isolated database. No SQL comes from a request.
-const groupSchemaStatements=groupMigration.split(/(\$\$[\s\S]*?\$\$)/g).reduce((result:string[],piece:string,index:number)=>{
+// Each fixed migration belongs only to this isolated Riders database.
+const splitMigration=(migration:string)=>migration.split(/(\$\$[\s\S]*?\$\$)/g).reduce((result:string[],piece:string,index:number)=>{
   if(index%2){result[result.length-1]+=piece;return result;}
   const parts=piece.split(';');
   result[result.length-1]+=parts.shift()||'';
   return result.concat(parts);
 },['']).map((statement:string)=>statement.replace(/^\s*--[^\n]*(\n|$)/,'').trim()).filter((statement:string)=>statement&&!/^(begin|commit)$/i.test(statement));
-let groupSchemaReady=false;
-async function initializeGroupSchema(env:Env){
-  if(groupSchemaReady)return;
+const migrations=[
+  {sql:groupMigration,check:`to_regclass('riders.ride_group_members') is not null`},
+  {sql:managementMigration,check:`exists(select 1 from information_schema.columns where table_schema='riders' and table_name='ride_groups' and column_name='archived_at')`},
+  {sql:mediaMigration,check:`to_regprocedure('riders.attach_direct_message(uuid,uuid,uuid,text,text,text)') is not null`},
+  {sql:meetupMigration,check:`to_regclass('riders.ride_meetups') is not null and to_regclass('riders.ride_meetup_attendance') is not null`},
+];
+let webSchemaReady=false;
+async function initializeWebSchema(env:Env){
+  if(webSchemaReady)return;
   const sql=neon(env.DATABASE_URL);
-  const [state]=await sql.query(`select to_regclass('riders.ride_groups') is not null and to_regclass('riders.ride_group_members') is not null
-    and to_regclass('riders.ride_group_invites') is not null and to_regclass('riders.ride_group_messages') is not null
-    and to_regprocedure('riders.answer_ride_group_invite(uuid,uuid,boolean)') is not null as ready`);
-  if(!state?.ready){
-    await sql.transaction([sql.query('select pg_catalog.pg_advisory_xact_lock(2578319927)'),...groupSchemaStatements.map(statement=>sql.query(statement))]);
+  const [st]=await sql.query('select '+migrations.map((migration,i)=>`${migration.check} as v${i}`).join(','));
+  const pending=migrations.filter((_migration,i)=>!st?.['v'+i]);
+  if(pending.length){
+    await sql.transaction([sql.query('select pg_catalog.pg_advisory_xact_lock(2578319927)'),...pending.flatMap(m=>splitMigration(m.sql)).map(statement=>sql.query(statement))]);
   }
-  groupSchemaReady=true;
+  webSchemaReady=true;
 }
 export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'&&url.pathname==='/v1/health'&&url.searchParams.get('feature')==='ride-groups'){
-        await initializeGroupSchema(env);
-        return Response.json({ok:true,rideGroups:true},{headers:{'cache-control':'no-store'}});
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion'].includes(url.searchParams.get('feature')||'')){
+        await initializeWebSchema(env);
+        return Response.json({ok:true,rideGroups:true,webExpansion:true},{headers:{'cache-control':'no-store'}});
       }
+      if(url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments'))await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
     }
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}

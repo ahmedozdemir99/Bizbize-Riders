@@ -55,6 +55,8 @@ async function launchWorkerFixture(){
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
+ for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql'])
+  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations',migration),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
  const fakeProvider={status:{androidReady:true,publicKey:'test-key'},send:async()=>201};
@@ -101,6 +103,15 @@ async function launchWorkerFixture(){
   const locationUrl=new URL(await locationLink.getAttribute('href'));
   assert.equal(locationUrl.hostname,'www.openstreetmap.org');
   assert.equal(locationUrl.searchParams.get('mlat'),'41.01234');
+  if(worker){
+   await a.getByLabel('Dosya seç').setInputFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
+   await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
+   await b.getByRole('button',{name:'rota.pdf',exact:true}).click();
+   const fileLink=b.getByRole('link',{name:'İndir',exact:true});
+   await fileLink.waitFor();
+   assert.equal(await fileLink.getAttribute('download'),'rota.pdf');
+  }
+
 
   await a.getByRole('button',{name:'Sesli ara'}).click();
   const accepted=b.waitForResponse(response=>response.request().method()==='PATCH' && response.url().includes('/v1/calls/') && response.ok());

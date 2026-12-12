@@ -1,3 +1,4 @@
+import {attachmentJsonSize,getAttachment,postAttachment} from './attachments';
 import {groupRequest} from './groups';
 import type { Database, Row } from './db';
 import * as dbCalls from './db';
@@ -100,6 +101,17 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
             delete from riders.subscriptions where user_id in(select user_id from revoked)`,[tokenHash]);
           return send({ok:true});
         }
+      }
+      if(path==='/v1/attachments'&&method==='POST'){
+        // Check the sender and bound the request before decoding the file.
+        const [status,result]=await postAttachment(db,uid,await readBody(req,attachmentJsonSize));
+        if(status===201)wake();
+        return send(result,status);
+      }
+      const attachmentRoute=path.match(/^\/v1\/attachments\/([^/]+)$/);
+      if(attachmentRoute&&method==='GET'){
+        const item=await getAttachment(db,uid,attachmentRoute[1]);
+        return item===null?send({error:'rate_limited'},429):item?send(item):send({error:'not_found'},404);
       }
       if(path==='/v1/peers'&&method==='GET')return send({peers:await dbCalls.peers(db,uid)});
       if(path==='/v1/messages'){
