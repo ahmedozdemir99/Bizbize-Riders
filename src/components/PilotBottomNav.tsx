@@ -3,8 +3,8 @@ export type RiderView='chats'|'groups'|'calls'|'cockpit';
 const items=[
  {id:'chats',label:'Sohbetler',Icon:MessagesSquare},
  {id:'groups',label:'Kortejler',Icon:Route},
- {id:'calls',label:'Aramalar',Icon:Phone},
  {id:'cockpit',label:'Kokpit',Icon:Gauge},
+ {id:'calls',label:'Aramalar',Icon:Phone},
 ] as const;
 export function PilotBottomNav({view,onChange}:{view?:RiderView;onChange:(view:RiderView)=>void}){
  return <nav className="riders-bottom-dock" aria-label="Riders ana menüsü">

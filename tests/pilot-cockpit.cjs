@@ -45,6 +45,7 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   const dock=p.getByRole('navigation',{name:'Riders ana menüsü'});
   const paint=bs=>bs.filter(b=>getComputedStyle(b).display!=='none').map(b=>getComputedStyle(b).getPropertyValue('--riders-key-top').trim());
   const burgundy='#a73961', blue='#3971a0';
+  assert.deepEqual(await dock.getByRole('button').allTextContents(),['Sohbetler','Kortejler','Kokpit','Aramalar']);
   assert.deepEqual(await dock.getByRole('button').evaluateAll(paint),[burgundy,blue,burgundy,blue]);
   assert.deepEqual(await p.locator('.riders-head-controls>button').evaluateAll(paint),width<=375?[burgundy,blue,burgundy]:[burgundy,blue,burgundy,blue]);
   await dock.getByRole('button',{name:'Kokpit',exact:true}).click();
