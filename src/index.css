@@ -433,3 +433,47 @@
 @media(min-width:376px) and (max-width:390px) {
   .riders-head-controls .riders-header-history {display:grid;}
 }
+
+/* Both navigation rows keep their left-to-right alternation, even when selected. */
+.riders-head-controls>button:nth-child(odd),
+.riders-dock-item:nth-child(odd) {
+  --riders-key-top:#a73961;
+  --riders-key-bottom:#591a3a;
+  --riders-key-edge:#ce779a;
+  --riders-key-icon:#8e3157;
+  --riders-key-text:#fff0f7;
+}
+.riders-head-controls>button:nth-child(even),
+.riders-dock-item:nth-child(even) {
+  --riders-key-top:#3971a0;
+  --riders-key-bottom:#193958;
+  --riders-key-edge:#78b2df;
+  --riders-key-icon:#315b81;
+  --riders-key-text:#eaf6ff;
+}
+@media(max-width:375px) {
+ /* The duplicate history shortcut is replaced by the dock on compact screens. */
+ .riders-head-controls>button:nth-child(3) {
+   --riders-key-top:#3971a0;--riders-key-bottom:#193958;--riders-key-edge:#78b2df;--riders-key-text:#eaf6ff;
+ }
+ .riders-head-controls>button:nth-child(4) {
+   --riders-key-top:#a73961;--riders-key-bottom:#591a3a;--riders-key-edge:#ce779a;--riders-key-text:#fff0f7;
+ }
+}
+.riders-head-controls>button:nth-child(n),
+.riders-head-controls>button:nth-child(n).riders-route-shortcut,
+.riders-dock-item:nth-child(n) {
+ border-color:var(--riders-key-edge);
+ background:linear-gradient(150deg,var(--riders-key-top),var(--riders-key-bottom) 78%);
+ color:var(--riders-key-text);
+}
+.riders-dock-item:nth-child(n) .riders-dock-icon {
+ border-color:var(--riders-key-edge);
+ background:var(--riders-key-icon);
+ color:var(--riders-key-text);
+}
+.riders-head-controls>button:nth-child(n):is(:hover,[aria-expanded=true]),
+.riders-dock-item:nth-child(n):is(:hover,[aria-current=page]) {
+ border-color:#eaf1ff;
+ box-shadow:inset 0 0 0 1px #eaf1ff5c,inset 0 -2px #080f235a,0 3px 8px #060b167c;
+}
