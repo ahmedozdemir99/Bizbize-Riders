@@ -2,6 +2,7 @@ name="bizbize-riders-api"
 main="src/index.ts"
 compatibility_date="2026-12-12"
 workers_dev=true
+keep_vars=true
 preview_urls=false
 
 [triggers]
