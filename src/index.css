@@ -352,3 +352,18 @@
 @media (forced-colors:active) {
   .riders-picker .riders-roster-bay .riders-roster-row {border-color:ButtonText;}
 }
+
+.riders-head-controls {display:flex;align-items:center;gap:.32rem;flex:none;}
+.riders-head-controls>button {display:grid;min-width:36px;min-height:38px;place-items:center;}
+.riders-head-controls .riders-route-shortcut {
+  border:1px solid #6b9687;border-radius:.6rem;background:#283d35;color:#b9efde;
+  min-width:42px;min-height:44px;
+}
+.riders-route-shortcut:hover,.riders-route-shortcut[aria-expanded=true] {background:#4b6b5e;color:#f2fff8;}
+.riders-route-shortcut:focus-visible {outline:2px solid #b9efde;outline-offset:2px;}
+.riders-head-title {text-wrap:balance;}
+@media(max-width:390px) {
+ .riders-head-controls .riders-header-history {display:none;}
+ .riders-head-subtitle {display:none;}
+ .riders-head-title {font-size:1rem;}
+}

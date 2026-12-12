@@ -11,7 +11,8 @@ import { PilotStaticLocation } from './components/PilotStaticLocation';
 import { PilotChatComposer } from './components/PilotChatComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff,Wind } from 'lucide-react';
+import { PilotRouteWeather } from './components/PilotRouteWeather';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, type PilotLocation } from './services/pilotLocation';
 import { PilotBackupArchive } from './components/PilotBackupArchive';
@@ -110,6 +111,8 @@ export default function Pilot() {
   const [historyOpen,setHistoryOpen] = useState(false);
   const [groupsOpen,setGroupsOpen]=useState(false);
   const [pickerOpen,setPickerOpen]=useState(false);
+  const [routeOpen,setRouteOpen]=useState(false);
+  const routeTrigger=useRef<HTMLButtonElement>(null);
   const [homeView,setHomeView]=useState<'garage'|'chats'|'cockpit'>('garage');
   const [incoming,setIncoming] = useState<Call | null>(null);
   useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);setPickerOpen(false);}},[incoming]);
@@ -473,7 +476,7 @@ export default function Pilot() {
 
   usePilotReadReceipts(session,peerId,messageList,messages,!!peer&&!pushOpen&&!historyOpen&&!groupsOpen&&!showPanel&&!ringingCall);
   function navigate(view:RiderView|'garage'){
-    setPushOpen(false);
+    setPushOpen(false);setRouteOpen(false);
     if(view==='calls'){setGroupsOpen(false);setHistoryOpen(true);return;}
     if(view==='groups'){setHistoryOpen(false);setGroupsOpen(true);return;}
     setHistoryOpen(false);setGroupsOpen(false);setHomeView(view);
@@ -483,9 +486,12 @@ export default function Pilot() {
     <div className={`mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6 ${session&&!peer?'riders-dock-space':''}`}>
       {!peer&&<header className="riders-pilot-header flex items-center gap-2 rounded-2xl border border-[#332b26] px-3 py-2.5 sm:gap-3 sm:px-4">
         {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}
-        <div className="min-w-0 flex-1"><h1 className="truncate text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="text-xs text-[#d3c7bc]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
-        {session&&<><button type="button" aria-label="Arama geçmişi" className="p-2 rounded-lg border border-[#645044]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#645044]" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#645044]" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
+        <div className="min-w-0 flex-1"><h1 className="riders-head-title text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="riders-head-subtitle text-xs text-[#d3c7bc]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
+        {session&&<div className="riders-head-controls">
+          <button ref={routeTrigger} type="button" className="riders-route-shortcut" title="Güzergâh hava tahmini" aria-label="Güzergâh hava tahmini" aria-expanded={routeOpen} aria-controls={routeOpen?'riders-route-forecast':undefined} onClick={()=>{setPushOpen(false);setRouteOpen(v=>!v);}}><Wind size={19} aria-hidden="true"/></button>
+          <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#645044]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#645044]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#645044]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
+      {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
       {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)}/>}

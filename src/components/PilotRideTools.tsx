@@ -1,6 +1,5 @@
 import { lazy,Suspense } from 'react';
 import { Gauge } from 'lucide-react';
-import {PilotRouteWeather} from './PilotRouteWeather';
 const Speedometer=lazy(()=>import('./SpeedometerWidget').then(mod=>({default:mod.SpeedometerWidget})));
 const Weather=lazy(()=>import('./WeatherWidget').then(mod=>({default:mod.WeatherWidget})));
 export function PilotRideTools({onDraft}:{onDraft?:(text:string)=>void}){
@@ -15,6 +14,5 @@ export function PilotRideTools({onDraft}:{onDraft?:(text:string)=>void}){
         <Weather cockpit manualGps/>
       </Suspense>
     </div>
-    <div className="mt-2"><PilotRouteWeather/></div>
   </section>;
 }

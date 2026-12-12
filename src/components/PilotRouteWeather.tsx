@@ -1,5 +1,5 @@
-import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
-import {ChevronDown,CloudRain,Thermometer,Wind} from 'lucide-react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {CloudRain,Thermometer,Wind,X} from 'lucide-react';
 import {assessRideWeather,getRouteForecast,type RideWeatherLevel,type RouteForecast,weatherLabel} from '../services/routeWeather';
 
 const format=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:1});
@@ -17,10 +17,8 @@ const levels:Record<RideWeatherLevel,{label:string;hint:string;skin:string}>={
 };
 const fieldClass='biker-input min-h-11 w-full min-w-0 rounded-lg px-2 py-2 text-base text-[#ffe9d1]';
 
-export function PilotRouteWeather(){
- const sectionId=useId();
+export function PilotRouteWeather({id,open,onClose}:{id:string;open:boolean;onClose:()=>void}){
  const req=useRef<AbortController|null>(null);
- const [open,setOpen]=useState(false);
  const [from,setFrom]=useState('');
  const [via,setVia]=useState('');
  const [to,setTo]=useState('');
@@ -59,14 +57,14 @@ export function PilotRouteWeather(){
    assessed.some(x=>x.risk.level==='caution')?'caution':missing||unnamed||!forecast?.byDistrict?'unknown':'favorable';
  const identified=readings.filter(p=>p.districtKnown).length;
  const resetResult=()=>{setForecast(null);setError('');};
- return <article className="riders-dial-card !min-h-0 gap-2 !border-[#4a625e]" aria-label="Güzergâh hava tahmini">
-  <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff914f]"
-    aria-expanded={open} aria-controls={sectionId} onClick={()=>setOpen(v=>!v)}>
+ if(!open)return null;
+ return <article id={id} className="riders-dial-card mt-3 !min-h-0 gap-2 !border-[#4a625e]" aria-label="Güzergâh hava tahmini">
+  <header className="flex items-center gap-2">
    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#658780] bg-[#263c36] text-[#a8e2d1]"><Wind size={19} aria-hidden="true"/></span>
-   <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold tracking-wider text-[#a8e2d1]">SÜRÜŞ TAHMİNİ</span><strong className="block text-[#ffe9d1]">Güzergâh hava tahmini</strong><span className="block text-xs text-[#d3c7bc]">Rüzgâr, sıcaklık ve yağış yol boyunca</span></span>
-   <ChevronDown size={17} aria-hidden="true" className={open?'rotate-180 text-[#a8e2d1]':'text-[#a8e2d1]'}/>
-  </button>
-  <div id={sectionId} hidden={!open}>
+   <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold tracking-wider text-[#a8e2d1]">SÜRÜŞ TAHMİNİ</span><strong className="block text-[#ffe9d1]">Güzergâh hava tahmini</strong><span className="block text-xs text-[#d3c7bc]">İlçe ilçe hava ve motosiklet değerlendirmesi</span></span>
+   <button type="button" className="riders-chat-head-button" aria-label="Güzergâh tahminini kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
+  </header>
+  <div>
    <form className="mt-1 grid gap-2 sm:grid-cols-2" onSubmit={submit}>
     <label className="block min-w-0 text-xs text-[#d3c7bc]">Başlangıç<input className={fieldClass+' mt-1'} placeholder="Ör. Yomra, Trabzon" required minLength={2} maxLength={70} value={from} disabled={loading} onChange={e=>{resetResult();setFrom(e.target.value);}}/></label>
     <label className="block min-w-0 text-xs text-[#d3c7bc]">Varış<input className={fieldClass+' mt-1'} placeholder="Ör. Rize" required minLength={2} maxLength={70} value={to} disabled={loading} onChange={e=>{resetResult();setTo(e.target.value);}}/></label>
