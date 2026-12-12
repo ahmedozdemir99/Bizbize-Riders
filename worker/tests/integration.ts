@@ -188,9 +188,9 @@ console.log('PASS: one-time expiring signed invite, concurrent replay rejected, 
 const vapid=createECDH('prime256v1');vapid.generateKeys();
 const privateKey=vapid.getPrivateKey().toString('base64url');
 const publicKey=vapid.getPublicKey().toString('base64url');
-const event={type:'message',title:'BizBize Riders',body:'Yeni mesajınız var.',eventId:'web-check',eventAt:Date.now()};
+const event={type:'message',title:'BizBize Riders',body:'Yeni mesajınız var.',eventId:'web-check',eventAt:Date.now(),chatId:'dm_a_b'};
 let webSent=false;
-const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey,VAPID_SUBJECT:'mailto:contact@example.test'},async (url,req)=>{
+const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey,VAPID_SUBJECT:'mailto:contact@example.test',APP_ORIGINS:'https://riders-pilot.test'},async (url,req)=>{
  assert.equal(url,bWeb);
  const headers=new Headers(req?.headers);
  assert.equal(headers.get('content-encoding'),'aes128gcm');
@@ -207,9 +207,18 @@ const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:
  const decipher=createDecipheriv('aes-128-gcm',cek,nonce);decipher.setAuthTag(ct.subarray(-16));
  const clear=Buffer.concat([decipher.update(ct.subarray(0,-16)),decipher.final()]);
  const marker=clear.lastIndexOf(2);assert(marker>0);assert(clear.subarray(marker+1).every(n=>n===0));
- assert.deepEqual(JSON.parse(clear.subarray(0,marker).toString()),event);
+ const decoded=JSON.parse(clear.subarray(0,marker).toString());
+ assert.equal(decoded.web_push,8030);
+ assert.equal(decoded.notification.navigate,'https://riders-pilot.test/?chat=dm_a_b');
+ assert.equal(decoded.notification.data.chatId,event.chatId);
+ assert.equal(decoded.type,'message');
+ assert.equal(decoded.body,event.body);
  webSent=true;return new Response(null,{status:201});
 });
 assert.equal((await realProvider.send({transport:'web',address:bWeb,...bWebSub.keys},event,45)),201);assert(webSent);
 console.log('PASS: actual RFC 8291 encryption, VAPID header and HTTPS fixed allowlist Apple Web Push request');
+const denied=createNotifier(db,{status:{androidReady:false,publicKey},send:async()=>403});
+assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'subscribe',subscription:bWebSub}).then(r=>r[0]),200);
+assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'test',endpoint:bWeb}),[502,{error:'push_provider_auth',accepted:false}]);
+console.log('PASS: sanitized provider-denial diagnostic');
 await storage.close();

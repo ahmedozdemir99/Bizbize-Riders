@@ -144,7 +144,23 @@ export default function Pilot() {
         const result=await testPilotPush(session);
         if(testPushReceipt.current<sentAt)setNotice(result.accepted?'Deneme gönderildi. Telefonunun bildirimlerine bak.':'Deneme bildirimi gönderilemedi.');
       }
-    }catch(error){setNotice(error instanceof Error && !(error instanceof PilotError) ? error.message : 'Bildirim işlemi tamamlanamadı.');}
+    }catch(error){
+      const diagnoses:Record<string,string>={
+        push_subscription_expired:'Bu telefonun bildirim kaydı eskimiş. “Bildirimleri aç”a yeniden dokun.',
+        push_provider_auth:'Bildirim servisi sunucu kimliğini kabul etmedi. (B02)',
+        push_provider_format:'Bildirim servisi gönderilen biçimi kabul etmedi. (B03)',
+        push_delivery_failed:'Bildirim sunucusu teslim isteğini tamamlayamadı. (B04)',
+        subscription_not_found:'Bu telefon sunucuya kayıtlı değil. Önce “Bildirimleri aç”a dokun.',
+        subscription_unavailable:'Bu bildirim kaydı başka bir oturumla eşleşiyor. “Bildirimleri kapat”, ardından “Bildirimleri aç”ı seç.',
+        invalid_subscription:'Telefonun bildirim kaydı doğrulanamadı. (B05)',
+        authentication_required:'Oturum doğrulanamadı. Site verisini silmeden önce bize haber ver.',
+        push_not_configured:'Bildirim servisi hazır değil. (B06)',
+        service_unavailable:'Bildirim sunucusu şu an yanıt vermedi. (B07)',
+        rate_limited:'Peş peşe çok deneme yapıldı. Bir dakika sonra yeniden dene.'
+      };
+      setNotice(error instanceof PilotError ? diagnoses[error.code]||('Bildirim işlemi başarısız. (B'+error.status+')')
+        : error instanceof Error ? error.message : 'Bildirim işlemi tamamlanamadı.');
+    }
     finally{busyRef.current=false;setBusy('');}
   }
 

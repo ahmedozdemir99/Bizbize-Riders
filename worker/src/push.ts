@@ -4,7 +4,7 @@ import {createFcmSender,parseFcmCredentials} from '../../supabase/functions/push
 import {first,rateLimit,type Database,type Row} from './db';
 
 type Delivery={transport:'web'|'fcm';address:string;p256dh:string|null;auth:string|null};
-type PushEnv={FCM_SERVICE_ACCOUNT_JSON?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string};
+type PushEnv={APP_ORIGINS?:string;FCM_SERVICE_ACCOUNT_JSON?:string;VAPID_PUBLIC_KEY?:string;VAPID_PRIVATE_KEY?:string;VAPID_SUBJECT?:string};
 export type PushProvider={
   status:{androidReady:boolean;publicKey?:string};
   send(subscription:Delivery,payload:PushPayload,ttl:number):Promise<number>;
@@ -25,6 +25,22 @@ function material(value:unknown,len:number):value is string {
   if(typeof value!=='string'||value.length>128||!/^[a-zA-Z0-9_-]+={0,2}$/.test(value))return false;
   try{return atob(value.replace(/-/g,'+').replace(/_/g,'/')).length===len;}catch{return false;}
 }
+// Safari 18.4+ can show this natively even if the service worker is asleep.
+export function browserPayload(payload:PushPayload,address:string,origins:string|undefined) {
+  const host=new URL(address).hostname;
+  if(host!=='web.push.apple.com'&&!host.endsWith('.push.apple.com'))return payload;
+  const origin=(origins||'').split(',').map(s=>s.trim()).find(s=>{
+    try{const u=new URL(s);return u.protocol==='https:'&&u.hostname!=='localhost'&&u.origin===s;}catch{return false;}
+  });
+  if(!origin)return payload;
+  const target=new URL('/',origin);
+  if(payload.type==='call'&&payload.callId)target.searchParams.set('call',payload.callId);
+  if(payload.type==='message'&&payload.chatId)target.searchParams.set('chat',payload.chatId);
+  const tag=payload.callId?'call:'+payload.callId:'chat:'+(payload.chatId||'messages');
+  return {...payload,web_push:8030,notification:{title:payload.title||'BizBize Riders',
+    body:payload.body||'Yeni bildirimin var.',lang:'tr',navigate:target.href,tag,
+    silent:payload.type==='call-ended',data:{type:payload.type,callId:payload.callId,chatId:payload.chatId,expiresAt:payload.expiresAt}}};
+}
 export function createProvider(env:PushEnv,fetcher=fetch):PushProvider {
   const serviceAccount=parseFcmCredentials(env.FCM_SERVICE_ACCOUNT_JSON||'');
   const fcm=serviceAccount&&createFcmSender(serviceAccount,fetcher);
@@ -38,7 +54,7 @@ export function createProvider(env:PushEnv,fetcher=fetch):PushProvider {
       if(s.transport==='fcm')return fcm?fcm(s.address.slice(4),payload,ttl):503;
       if(!vapid||!validEndpoint(s.address)||!s.p256dh||!s.auth)return 503;
       const request=await buildPushPayload({
-        data:JSON.stringify(payload),
+        data:JSON.stringify(browserPayload(payload,s.address,env.APP_ORIGINS)),
         options:{ttl:Math.min(ttl,86400),urgency:payload.type==='call'?'high':'normal'},
       },{endpoint:s.address,expirationTime:null,keys:{p256dh:s.p256dh,auth:s.auth}},vapid);
       const response=await fetcher(s.address,{...request,redirect:'error',signal:AbortSignal.timeout(4000)});
@@ -137,7 +153,11 @@ export function createNotifier(db:Database,provider:PushProvider):Notifier {
         title:'Bildirim denemesi',body:'BizBize Riders bildirim gönderimi çalışıyor.',expiresAt:now+60000},60);}catch{response=503;}
       if(response===410||response===404)await db.query('delete from riders.subscriptions where id=$1 and user_id=$2',[subscription.id,uid]);
       const accepted=response>=200&&response<300;
-      return accepted?[200,{accepted}]:[502,{error:'push_delivery_failed',accepted}];
+      if(accepted)return [200,{accepted}];
+      const error=response===404||response===410?'push_subscription_expired':
+        response===401||response===403?'push_provider_auth':
+        response===400||response===413?'push_provider_format':'push_delivery_failed';
+      return [502,{error,accepted}];
     },
     async drain(retries=true){
       const next=await once();

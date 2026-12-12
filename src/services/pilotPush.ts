@@ -1,4 +1,4 @@
-import { api, isDesktopWeb, isInstalled, type Session } from './pilot';
+import { api, isDesktopWeb, isInstalled, PilotError, type Session } from './pilot';
 import { isRidersAndroid, ridersAndroid } from './androidPush';
 
 export async function enablePilotPush(session: Session) {
@@ -70,5 +70,15 @@ export async function testPilotPush(session: Session) {
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) throw new Error('Önce bildirimleri aç.');
-  return api<{ accepted: boolean }>('/push', session, 'POST', { action: 'test', endpoint: subscription.endpoint });
+  const test=()=>api<{accepted:boolean}>('/push',session,'POST',{action:'test',endpoint:subscription.endpoint});
+  try{return await test();}
+  catch(error){
+    // Repair missing server-side registration without deleting site data or changing keys.
+    if(error instanceof PilotError && error.code==='subscription_not_found' && Notification.permission==='granted'){
+      await api('/push',session,'POST',{action:'subscribe',subscription:subscription.toJSON()});
+      return await test();
+    }
+    if(error instanceof PilotError && error.code==='push_subscription_expired') await subscription.unsubscribe().catch(()=>{});
+    throw error;
+  }
 }
