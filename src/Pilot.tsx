@@ -1,3 +1,6 @@
+import {PilotKask,KaskHelmet} from './components/PilotKask';
+import {PilotMotoGif} from './components/PilotMotoPicker';
+import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
 import {PilotCommandLink} from './components/PilotCommandLink';
 import { PilotBottomNav,type RiderView } from './components/PilotBottomNav';
 import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
@@ -94,6 +97,8 @@ export default function Pilot() {
   const [messages,setMessages] = useState<Message[]>([]);
   const chatReadVersion=useRef(0);
   const [draft,setDraft] = useState('');
+  const [kaskOpen,setKaskOpen] = useState(false);
+  const kaskTrigger=useRef<HTMLButtonElement>(null);
   const [rideSummaryDraft,setRideSummaryDraft]=useState('');
   const [replyDraft,setReplyDraft]=useState<{peer:string;message:Message}|null>(null);
   const messageList=useRef<HTMLDivElement>(null);
@@ -239,6 +244,22 @@ export default function Pilot() {
     event.preventDefault();
     void sendText(draft.trim(),peerId,true,replyDraft?.peer===peerId?replyDraft.message.id:undefined);
   }
+  async function hideMessage(messageId:string){
+    if(!session||!peerId||busyRef.current)return;
+    if(!window.confirm('Bu mesaj yalnızca senin hesabından silinsin mi? Karşı taraftaki kopya korunur.'))return;
+    const target=peerId;
+    busyRef.current=true;setBusy('hide');setNotice('');
+    try{
+      await api('/messages/'+encodeURIComponent(messageId),session,'DELETE');
+      chatReadVersion.current++;
+      if(peerRef.current===target){
+        setMessages(list=>list.filter(m=>m.id!==messageId).map(m=>m.replyTo?.id===messageId?{...m,replyTo:undefined}:m));
+        setReplyDraft(current=>current?.message.id===messageId?null:current);
+        void conversation(target).catch(()=>{});
+      }
+    }catch(error){if(peerRef.current===target)setNotice(errorLabel(error,'Mesaj silinemedi. Tekrar dene.'));}
+    finally{busyRef.current=false;setBusy('');}
+  }
   async function reactTo(messageId:string,emoji:DirectReaction|null){
     if(!session||!peerId)return;
     const peer=peerId;
@@ -373,7 +394,7 @@ export default function Pilot() {
     await hangUp();
     await disablePilotPush(session).catch(()=>{});
     await api('/session',session,'DELETE').catch(()=>{});
-    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setRecentRiders([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);pending.current=[];
+    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setRecentRiders([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);setKaskOpen(false);pending.current=[];
     busyRef.current=false;setBusy('');
   }
 
@@ -502,6 +523,7 @@ export default function Pilot() {
   const peerLocation=(livePeer?.peerId===peerId?livePeer.rows:[]).find(item=>item.senderId===peerId&&Date.parse(item.expiresAt)>Date.now());
   const stalePeerLocation=!!peerLocation&&Date.now()-Date.parse(peerLocation.updatedAt)>40_000;
 
+  useEffect(()=>{if(incoming)setKaskOpen(false);},[incoming?.id]);
   usePilotReadReceipts(session,peerId,messageList,messages,!!peer&&!pushOpen&&!historyOpen&&!groupsOpen&&!showPanel&&!ringingCall);
   function navigate(view:RiderView|'garage'){
     setPushOpen(false);setRouteOpen(false);
@@ -516,9 +538,11 @@ export default function Pilot() {
         {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}
         <div className="min-w-0 flex-1"><h1 className="riders-head-title text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="riders-head-subtitle text-xs text-[#c5d2e6]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
         {session&&<div className="riders-head-controls">
+          <button ref={kaskTrigger} type="button" className="riders-kask-shortcut rounded-lg border" title="Rid · Sürüş asistanı" aria-label="Rid sürüş asistanı" aria-haspopup="dialog" aria-expanded={kaskOpen} onClick={()=>setKaskOpen(true)}><KaskHelmet size={19}/></button>
           <button ref={routeTrigger} type="button" className="riders-route-shortcut" title="Güzergâh hava tahmini" aria-label="Güzergâh hava tahmini" aria-expanded={routeOpen} aria-controls={routeOpen?'riders-route-forecast':undefined} onClick={()=>{setPushOpen(false);setRouteOpen(v=>!v);}}><Wind size={19} aria-hidden="true"/></button>
           <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#566987]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#566987]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#566987]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
+      {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={()=>{setKaskOpen(false);kaskTrigger.current?.focus();}}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
@@ -582,13 +606,13 @@ export default function Pilot() {
             {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-[#c5d2e6]">Sohbeti bir mesajla başlat.</p>}
             {messages.map(message=>{
               const mine=message.senderId===session.user.id;
-              const location=decodePilotLocation(message.text),attached=attachmentLabel(message.text);
+              const location=decodePilotLocation(message.text),attached=attachmentLabel(message.text),motoGif=parseMotoGif(message.text);
               return <div key={message.id} className={`flex ${mine?'justify-end':'justify-start'}`}>
                 <article data-read-message-id={mine?undefined:message.id} className={`min-w-0 max-w-[84%] rounded-xl p-3 ${mine?'bg-[#391e37]':'bg-[#17243a]'}`}>
                   {message.replyTo&&<PilotQuote quote={message.replyTo} selfId={session.user.id} peerName={peer.name}/>}
-                  {location?<PilotStaticLocation location={location}/>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+                  {location?<PilotStaticLocation location={location}/>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:motoGif?<PilotMotoGif id={motoGif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
                   <PilotMessageTools message={message} mine={mine} clock={Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}
-                    onReact={emoji=>void reactTo(message.id,emoji)} onReply={()=>setReplyDraft({peer:peer.id,message})}/>
+                    onHide={()=>void hideMessage(message.id)} onReact={emoji=>void reactTo(message.id,emoji)} onReply={()=>setReplyDraft({peer:peer.id,message})}/>
                 </article>
               </div>;
             })}
@@ -597,6 +621,12 @@ export default function Pilot() {
           {locationPreview?.target===peerId&&<div className="flex flex-wrap items-center gap-2 border-t border-[#303c53] px-3 py-2"><p className="mr-auto text-sm">Şu anki konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p><button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#566987] px-3 text-sm">Vazgeç</button><button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target).then(sent=>{if(sent)setLocationPreview(null);});}} className="min-h-11 rounded-lg bg-[#a52e57] px-3 text-sm">Konumu gönder</button></div>}
           {replyDraft?.peer===peerId&&<PilotReplyDraft message={replyDraft.message} selfId={session.user.id} peerName={peer.name} onCancel={()=>setReplyDraft(null)}/>}
           <PilotChatComposer key={peer.id} draft={draft} onDraft={setDraft} onSubmit={send} busy={!!busy} toolsDisabled={!!showPanel||!!ringingCall}
+            onMotoGif={async id=>{
+              const target=peer.id;
+              const sent=await sendText(encodeMotoGif(id),target,false,replyDraft?.peer===target?replyDraft.message.id:undefined);
+              if(sent&&peerRef.current===target)setReplyDraft(null);
+              return sent;
+            }}
             locating={locating} onStaticLocation={locate} maxBytes={fileLimit} accept={fileTypes}
             onLiveStart={async (point,durationMinutes)=>(await api<{location:LiveRow}>('/live-location',session,'POST',{peerId:peer.id,...point,durationMinutes})).location}
             onLiveUpdate={async (id,point)=>{await api('/live-location/'+encodeURIComponent(id),session,'PATCH',point);}}

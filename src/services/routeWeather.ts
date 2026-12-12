@@ -145,3 +145,14 @@ export function assessRideWeather(r:RouteReading):RideWeatherRisk{
  if(caution.length)return{level:'caution',reasons:caution,incomplete};
  return{level:incomplete?'unknown':'favorable',reasons:[],incomplete};
 }
+
+export async function getPlaceWeather(input:string,at:number,signal:AbortSignal):Promise<RouteReading>{
+ const point=await place(input,signal);
+ const hourly='temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code';
+ const query=new URLSearchParams({latitude:String(point.lat),longitude:String(point.lon),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
+ const data=(await get(FORECAST+'?'+query,signal))?.hourly as Record<string,unknown[]>|undefined;
+ const index=Array.isArray(data?.time)?data.time.indexOf(Math.floor(at/3600000)*3600):-1;
+ if(index<0)throw new Error('Bu saat için hava tahmini bulunamadı.');
+ const measure=(field:string)=>number(data?.[field]?.[index]);
+ return {name:point.name,at,km:0,temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
+}

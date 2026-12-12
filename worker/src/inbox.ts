@@ -4,6 +4,7 @@ export async function directInbox(db:Database,uid:string) {
   return db.query(`select peer.id,peer.name,
     case when msg.body like '[Riders konumu] %' then 'Konum'
          when msg.body like '[Riders eki] %' then 'Ek dosya'
+         when msg.body like '[Riders GIF v1] %' then 'GIF'
          when msg.body ~ '(^|[^[:alnum:]])r1[.][0-9]{10}[.]' then 'Davet kodu'
          else left(regexp_replace(msg.body,'[[:space:]]+',' ','g'),96) end as preview,
     (msg.sender_id=$1) as mine,

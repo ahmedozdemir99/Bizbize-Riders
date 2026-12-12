@@ -22,7 +22,7 @@ const mediaMigration=await readFile(new URL('../migrations/004_direct_attachment
 await storage.exec(mediaMigration);await storage.exec(mediaMigration);
 const directExtras=await readFile(new URL('../migrations/006_direct_chat_extras.sql',import.meta.url),'utf8');
 await storage.exec(directExtras);await storage.exec(directExtras);
-for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql']){
+for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql','011_direct_message_hide.sql','012_group_message_tools.sql']){
  const migration=await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
  await storage.exec(migration);await storage.exec(migration);
 }
@@ -459,6 +459,18 @@ const denied=createNotifier(db,{status:{androidReady:false,publicKey},send:async
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'subscribe',subscription:bWebSub}).then(r=>r[0]),200);
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'test',endpoint:bWeb}),[502,{error:'push_provider_auth',accepted:false}]);
 console.log('PASS: sanitized provider-denial diagnostic');
+const hideSeed=(await call('/messages','POST',{peerId:bId,text:'Bana özel gizleme.'},a.token)).value.message;
+const hideReply=(await quote(b.token,aId,hideSeed.id)).value.message;
+const hidePath='/messages/'+hideSeed.id;
+assert.equal((await call(hidePath,'DELETE')).status,401);
+assert.equal((await call('/messages/00000000-0000-4000-8000-000000000000','DELETE',undefined,b.token)).status,404);
+assert.equal((await call(hidePath,'DELETE',undefined,b.token)).status,200);
+assert.equal((await call(hidePath,'DELETE',undefined,b.token)).status,200);
+assert(!(await dm(b.token,aId)).value.messages.some(m=>m.id===hideSeed.id));
+assert.equal((await dm(b.token,aId)).value.messages.find(m=>m.id===hideReply.id).replyTo,undefined);
+assert((await dm(a.token,bId)).value.messages.some(m=>m.id===hideSeed.id));
+assert((await dm(a.token,bId)).value.messages.find(m=>m.id===hideReply.id).replyTo);
+assert.equal((await quote(b.token,aId,hideSeed.id)).status,404);
 const clear=(token:string|undefined,peer:string)=>call('/messages/clear','POST',{peerId:peer},token);
 assert.equal((await clear(undefined,bId)).status,401);
 assert.equal((await clear(a.token,aId)).status,400);

@@ -1,3 +1,5 @@
+import groupMessageToolsMigration from '../migrations/012_group_message_tools.sql';
+import directMessageHideMigration from '../migrations/011_direct_message_hide.sql';
 import commandUpcomingMigration from '../migrations/010_command_upcoming.sql';
 import directChatClearMigration from '../migrations/009_direct_chat_clear.sql';
 import directExtraMigration from '../migrations/006_direct_chat_extras.sql';
@@ -59,6 +61,8 @@ const migrations=[
   {sql:managementMigration,check:`exists(select 1 from information_schema.columns where table_schema='riders' and table_name='ride_groups' and column_name='archived_at')`},
   {sql:mediaMigration,check:`to_regprocedure('riders.attach_direct_message(uuid,uuid,uuid,text,text,text)') is not null`},
   {sql:meetupMigration,check:`to_regclass('riders.ride_meetups') is not null and to_regclass('riders.ride_meetup_attendance') is not null`},
+  {sql:directMessageHideMigration,check:`to_regclass('riders.direct_message_hides') is not null`},
+  {sql:groupMessageToolsMigration,check:`to_regclass('riders.ride_group_message_hides') is not null and exists(select 1 from information_schema.columns where table_schema='riders' and table_name='ride_group_messages' and column_name='reply_to')`},
 ];
 let webSchemaReady=false;
 async function initializeWebSchema(env:Env){
@@ -75,9 +79,9 @@ export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming'].includes(url.searchParams.get('feature')||'')){
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
-        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true},{headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true,directMessageHide:true,groupMessageTools:true},{headers:{'cache-control':'no-store'}});
       }
       if(url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);

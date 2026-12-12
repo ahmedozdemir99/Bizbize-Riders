@@ -167,6 +167,13 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         await dbCalls.markDirectRead(db,uid,peer,[...new Set<string>(body.ids)]);
         return send({ok:true});
       }
+      const hideMessageRoute=path.match(/^\/v1\/messages\/([^/]+)$/);
+      if(hideMessageRoute&&method==='DELETE'){
+        const [,id]=hideMessageRoute;
+        if(!uuid.test(id))return send({error:'message_not_found'},404);
+        if(!await dbCalls.rateLimit(db,'dm-hide:'+uid,30))return send({error:'rate_limited'},429);
+        return await dbCalls.hideDirectMessage(db,uid,id)?send({ok:true}):send({error:'message_not_found'},404);
+      }
       const reactionRoute=path.match(/^\/v1\/messages\/([^/]+)\/reaction$/);
       if(reactionRoute&&method==='POST'){
         const [,id]=reactionRoute;

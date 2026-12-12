@@ -1,16 +1,23 @@
 import {PilotRideMeetup} from './PilotRideMeetup';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowLeft,Plus,Route,Send,Users,X} from 'lucide-react';
+import {ArrowLeft,MoreHorizontal,Plus,Reply,Route,Send,Smile,Trash2,Users,X} from 'lucide-react';
 import {api,PilotError,type Rider,type Session} from '../services/pilot';
 
 import {PilotRideQuickMessages} from './PilotRideQuickMessages';
+import {PilotMotoGif,PilotMotoPicker} from './PilotMotoPicker';
+import {encodeMotoGif,motoGifLabel,parseMotoGif,type MotoGifId} from '../services/pilotMotoGif';
 
 type Group={id:string;name:string;owner:boolean;memberCount:number};
 type Member={id:string;name:string;owner:boolean};
 type Archived={id:string;name:string};
 type Confirmation={action:'delete'|'leave'|'remove';label:string;member?:Member};
 type Invite={id:string;name:string;ownerName:string};
-type Message={id:string;senderId:string|null;senderName:string|null;text:string;createdAt:string};
+type GroupQuote={id:string;senderId:string|null;senderName:string|null;text:string};
+type Message=GroupQuote&{createdAt:string;replyTo?:GroupQuote|null};
+function quoteText(text:string){
+  const gif=parseMotoGif(text);
+  return gif?motoGifLabel(gif):text.slice(0,160);
+}
 const clock=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
 const route='/ride-groups';
 const path=(id:string,action:string)=>route+'/'+encodeURIComponent(id)+'/'+action;
@@ -22,6 +29,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const activeRef=useRef('');
   const bottom=useRef<HTMLDivElement>(null);
   const quickMessages=useRef<HTMLDetailsElement>(null);
+  const motoPicker=useRef<HTMLDetailsElement>(null);
   const groupMessageField=useRef<HTMLInputElement>(null);
   const [groups,setGroups]=useState<Group[]>([]);
   const [listManage,setListManage]=useState(false);
@@ -43,6 +51,9 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const [name,setName]=useState('');
   const [rider,setRider]=useState('');
   const [draft,setDraft]=useState('');
+  const [replyDraft,setReplyDraft]=useState<GroupQuote|null>(null);
+  const [gifDraft,setGifDraft]=useState<MotoGifId|null>(null);
+  const [toolsMessage,setToolsMessage]=useState('');
   const activeId=selected?.id||'';
   const group=groups.find(item=>item.id===activeId)||selected;
   const pendingGroups=groups.filter(item=>chosen.includes(item.id));
@@ -95,7 +106,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const open=(item:Group|null)=>{
     activeRef.current=item?.id||'';
     setDeleteArchived(null);
-    setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
+    setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setReplyDraft(null);setGifDraft(null);setToolsMessage('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
   async function act(work:()=>Promise<void>,error:string){
     if(busyRef.current)return;
@@ -105,6 +116,8 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
       const known:Record<string,string>={group_limit:'20 aktif kortej sınırına ulaştın. Yer açmak için yönetiminden bir korteji kalıcı olarak silebilirsin.',
         invalid_group_name:'Kortej adı 2–60 karakter olmalı.',rate_limited:'Çok sık işlem yapıldı. Bir dakika bekle.',
         authentication_required:'Oturum bu işlem için doğrulanamadı. Uygulamayı silme veya çıkış yapma.',
+        group_reply_not_available:'Yanıtladığın mesaj artık görünmüyor. Yanıtı kaldırıp tekrar gönder.',
+        group_message_not_available:'Bu mesaj artık görünmüyor.',
         service_unavailable:'Kortej sunucusu yanıt veremedi. Biraz sonra tekrar dene.'};
       setNotice(e instanceof PilotError ? (known[e.code]||error+' ('+e.status+')') : error);
     }
@@ -133,12 +146,36 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     },'Bu sürücü davet edilemedi. Zaten üyeyse veya grup doluysa davet gönderilmez.');
   }
   function send(e:FormEvent){
-    e.preventDefault();if(!draft.trim()||!activeId)return;
+    e.preventDefault();if((!draft.trim()&&!gifDraft)||!activeId)return;
+    const groupId=activeId, selectedGif=gifDraft;
+    const text=selectedGif?encodeMotoGif(selectedGif):draft;
+    const selectedReply=replyDraft?.id??null;
     void act(async()=>{
-      const data=await api<{message:Message}>(path(activeId,'messages'),session,'POST',{text:draft});
-      if(activeRef.current===activeId){setMessages(old=>[...old.filter(m=>m.id!==data.message.id),data.message].slice(-100));setDraft('');}
-    },'Mesaj gönderilemedi. Yazdığın metin duruyor.');
+      const data=await api<{message:Message}>(path(groupId,'messages'),session,'POST',{text,replyTo:selectedReply});
+      if(activeRef.current===groupId){
+        setMessages(old=>[...old.filter(m=>m.id!==data.message.id),data.message].slice(-100));
+        if(selectedGif)setGifDraft(old=>old===selectedGif?null:old);
+        else setDraft(old=>old===text?'':old);
+        setReplyDraft(old=>old?.id===selectedReply?null:old);
+      }
+    },'Mesaj gönderilemedi. Taslağın duruyor.');
   }
+  function hideMessage(message:Message){
+    if(!activeId||!window.confirm('Mesaj yalnızca senin görünümünden silinecek. Diğer üyeler görmeye devam eder. Silinsin mi?'))return;
+    const groupId=activeId;
+    void act(async()=>{
+      await api(path(groupId,'message-hide'),session,'POST',{messageId:message.id});
+      if(activeRef.current===groupId){
+        setMessages(old=>old.filter(item=>item.id!==message.id).map(item=>item.replyTo?.id===message.id?{...item,replyTo:null}:item));
+        setReplyDraft(old=>old?.id===message.id?null:old);
+      }
+    },'Mesaj yalnızca senden silinemedi.');
+  }
+  function quoteMessage(message:Message){
+    setReplyDraft(message);
+    groupMessageField.current?.focus();
+  }
+  const sender=(message:GroupQuote)=>message.senderId===session.user.id?'Sen':message.senderName||'Sürücü';
   const fetchMembers=(id:string)=>api<{members:Member[]}>(path(id,'roster'),session);
   function toggleManage(){
     if(manage){setManage(false);setConfirmation(null);return;}
@@ -262,11 +299,26 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
         </form>}
         <div role="log" aria-label="Kortej mesajları" className="max-h-[40dvh] min-h-[20dvh] space-y-2 overflow-y-auto rounded-xl border border-[#303c53] p-2">
           {!messages.length&&<p className="p-2 text-sm text-[#c5d2e6]">{messagesLoaded?'Henüz mesaj yok.':'Mesajlar yükleniyor…'}</p>}
-          {messages.map(message=><article key={message.id} className={'max-w-[90%] rounded-xl p-2 '+(message.senderId===session.user.id?'ml-auto bg-[#522440]':'mr-auto bg-[#17243a]')}>
-            <p className="break-words text-xs font-semibold text-[#ffd5e3]">{message.senderId===session.user.id?'Sen':message.senderName||'Sürücü'}</p>
-            <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
-            {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
-          </article>)}<div ref={bottom}/>
+          {messages.map(message=>{
+            const gif=parseMotoGif(message.text);
+            return <article key={message.id} className={'max-w-[90%] rounded-xl p-2 '+(message.senderId===session.user.id?'ml-auto bg-[#522440]':'mr-auto bg-[#17243a]')}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 break-words text-xs font-semibold text-[#ffd5e3]">{sender(message)}</p>
+                <button type="button" aria-label="Kortej mesajı seçenekleri" aria-expanded={toolsMessage===message.id} onClick={()=>setToolsMessage(old=>old===message.id?'':message.id)}
+                  className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-black/25"><MoreHorizontal size={17} aria-hidden="true"/></button>
+              </div>
+              {toolsMessage===message.id&&<div aria-label="Kortej mesajı işlemleri" className="mb-2 flex flex-wrap gap-1 rounded-lg border border-[#4a6381] bg-[#0d192d] p-1">
+                <button type="button" disabled={busy} className="flex min-h-9 items-center gap-2 whitespace-nowrap rounded-md px-2 text-xs hover:bg-[#293d5c]" onClick={()=>{setToolsMessage('');quoteMessage(message);}}><Reply size={14} aria-hidden="true"/>Yanıtla</button>
+                <button type="button" disabled={busy} className="flex min-h-9 items-center gap-2 whitespace-nowrap rounded-md px-2 text-xs text-[#ffb7c9] hover:bg-[#293d5c]" onClick={()=>{setToolsMessage('');hideMessage(message);}}><Trash2 size={14} aria-hidden="true"/>Benden sil</button>
+              </div>}
+              {message.replyTo&&<blockquote className="my-1 min-w-0 border-l-2 border-[#ff9bbd] bg-black/20 px-2 py-1 text-xs">
+                <p className="truncate font-semibold text-[#c0e8ff]">{sender(message.replyTo)}</p>
+                <p className="line-clamp-2 break-words text-[#d3deef]">{quoteText(message.replyTo.text)}</p>
+              </blockquote>}
+              {gif?<PilotMotoGif id={gif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+              {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
+            </article>;
+          })}<div ref={bottom}/>
         </div>
         <details key={group.id} ref={quickMessages} className="rounded-lg border border-[#36465e] px-2">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#c5d2e6] [&::-webkit-details-marker]:hidden">
@@ -277,9 +329,32 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             groupMessageField.current?.focus();
           }}/></div>
         </details>
-        <form onSubmit={send} className="flex gap-2">
+        {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
+          <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>
+            <p className="truncate text-xs text-[#d3deef]">{quoteText(replyDraft.text)}</p></div>
+          <button type="button" aria-label="Kortej yanıtını kaldır" onClick={()=>setReplyDraft(null)} className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#566987]"><X size={16}/></button>
+        </div>}
+        {gifDraft&&<div className="flex items-start gap-2 rounded-lg border border-[#36465e] p-2" aria-label="Kortej GIF önizlemesi">
+          <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-[#c0e8ff]">{motoGifLabel(gifDraft)} · Gönderilmedi</p><PilotMotoGif id={gifDraft}/></div>
+          <button type="button" aria-label="Kortej GIF seçimini kaldır" onClick={()=>setGifDraft(null)} className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#566987]"><X size={16}/></button>
+        </div>}
+        <details key={'moto:'+group.id} ref={motoPicker} className="rounded-lg border border-[#36465e] px-2">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#c5d2e6] [&::-webkit-details-marker]:hidden">
+            <Smile size={16} className="text-[#a5d4ff]" aria-hidden="true"/> Emoji / GIF
+          </summary>
+          <div className="pb-2"><PilotMotoPicker disabled={busy} onEmoji={emoji=>{
+            setDraft(old=>old.length+emoji.length<=4000?old+emoji:old);
+            if(motoPicker.current)motoPicker.current.open=false;
+            groupMessageField.current?.focus();
+          }} onGif={id=>{
+            setGifDraft(id);
+            if(motoPicker.current)motoPicker.current.open=false;
+            groupMessageField.current?.focus();
+          }}/></div>
+        </details>
+        <form onSubmit={send} className="flex items-center gap-2">
           <input ref={groupMessageField} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Korteje mesaj yaz…" aria-label="Kortej mesajı" maxLength={4000} className="biker-input min-w-0 flex-1 rounded-lg p-2 text-base"/>
-          <button type="submit" disabled={busy||!draft.trim()} aria-label="Kortej mesajını gönder" className="rounded-lg bg-[#a52e57] p-3 disabled:opacity-50"><Send size={18}/></button>
+          <button type="submit" disabled={busy||(!draft.trim()&&!gifDraft)} aria-label={gifDraft?'Kortej GIF’ini gönder':'Kortej mesajını gönder'} className="rounded-lg bg-[#a52e57] p-3 disabled:opacity-50"><Send size={18}/></button>
         </form>
       </>:<>
         <form onSubmit={create} className="space-y-2 rounded-xl border border-[#303c53] p-2">

@@ -8,12 +8,14 @@ const messageCols=`m.id,m.sender_id as "senderId",m.recipient_id as "recipientId
   case when q.id is not null then jsonb_build_object('id',q.id,'senderId',q.sender_id,'text',
     case when q.body like '[Riders konumu] %' then 'Konum'
       when q.body like '[Riders eki] %' then 'Ek dosya'
+      when q.body like '[Riders GIF v1] %' then 'GIF'
       else left(q.body,160) end) end as "replyTo"`;
 // The authorization checks (ownership/peer) still apply independently of this visibility cutoff.
 export const directMessageVisible=(alias:string,viewer:string)=>`not exists (
  select 1 from riders.direct_chat_clears cut where cut.user_id=${viewer}
   and cut.peer_id=case when ${alias}.sender_id=${viewer} then ${alias}.recipient_id else ${alias}.sender_id end
-  and ${alias}.created_at<=cut.cleared_at)`;
+  and ${alias}.created_at<=cut.cleared_at) and not exists (
+ select 1 from riders.direct_message_hides h where h.user_id=${viewer} and h.message_id=${alias}.id)`;
 const quoteJoin=(viewer:string)=>`left join riders.messages q on q.id=m.reply_to and
   ((q.sender_id=m.sender_id and q.recipient_id=m.recipient_id) or
     (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id)) and ${directMessageVisible('q',viewer)}`;
@@ -75,6 +77,15 @@ export async function message(db:Database,uid:string,peer:string,body:string,rep
     returning *)
     select ${messageCols} from sent m ${quoteJoin('$2')}`,[crypto.randomUUID(),uid,peer,body,replyTo]));
   return saved?presentMessage(saved):undefined;
+}
+// Per-viewer hide: the underlying message and the other participant's history remain intact.
+export async function hideDirectMessage(db:Database,uid:string,id:string) {
+  return first(db.query(`with accessible as (
+    select m.id from riders.messages m where m.id=$1 and $2 in(m.sender_id,m.recipient_id)
+  ), hidden as (
+    insert into riders.direct_message_hides(user_id,message_id)
+    select $2,id from accessible on conflict do nothing
+  ) select id from accessible`,[id,uid]));
 }
 export async function clearDirectChat(db:Database,uid:string,peer:string){
  return first(db.query(`insert into riders.direct_chat_clears(user_id,peer_id,cleared_at)

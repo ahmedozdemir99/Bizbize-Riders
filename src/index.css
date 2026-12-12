@@ -477,3 +477,9 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 .riders-pilot-skin ::-webkit-scrollbar-thumb:hover {background:#a87ba7;}
 .riders-pilot-skin .biker-input:is(:focus,:focus-within) {border-color:#7cb9ee;box-shadow:0 0 0 2px #7cb9ee4a;}
 .riders-pilot-skin :is(button,a,input,textarea,select,summary):focus-visible {outline-color:#a5d4ff;}
+
+/* A compact assistant shortcut; no narrow-screen overlap with header controls. */
+@media (max-width:390px) {
+ .riders-pilot-header:has(.riders-kask-shortcut) {flex-wrap:wrap;}
+ .riders-pilot-header:has(.riders-kask-shortcut)>.riders-head-controls {width:100%;justify-content:flex-end;}
+}

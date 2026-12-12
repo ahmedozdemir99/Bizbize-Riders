@@ -56,7 +56,7 @@ async function launchWorkerFixture(){
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
- for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql'])
+ for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql','011_direct_message_hide.sql','012_group_message_tools.sql'])
   await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations',migration),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
@@ -91,6 +91,10 @@ async function launchWorkerFixture(){
   const garage=a.getByRole('region',{name:'Riders garajı'});
   await garage.getByRole('heading',{name:'Yol bizim.'}).waitFor();
   await garage.getByRole('button',{name:'Kortejler'}).waitFor();
+  await a.getByRole('button',{name:'Rid sürüş asistanı'}).click();
+  await a.getByRole('dialog',{name:'Rid',exact:true}).waitFor();
+  await a.keyboard.press('Escape');
+  await a.getByRole('dialog',{name:'Rid',exact:true}).waitFor({state:'hidden'});
   if(process.env.RIDERS_GARAGE_PREVIEW)await a.screenshot({path:process.env.RIDERS_GARAGE_PREVIEW,fullPage:true});
   await Promise.all([a,b].map(p=>p.getByRole('button',{name:'Yeni sohbet',exact:true}).click()));
   await a.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Deniz',exact:true}).click();
@@ -101,6 +105,25 @@ async function launchWorkerFixture(){
   await b.getByRole('textbox',{name:'Mesaj'}).fill('Aldım.');
   await b.getByRole('button',{name:'Gönder'}).click();
   await a.getByText('Aldım.',{exact:true}).waitFor();
+  if(worker){
+   const first=a.locator('article').filter({has:a.locator('p.whitespace-pre-wrap').filter({hasText:/^Selam Riders!$/})});
+   await first.getByRole('button',{name:'Mesajı yanıtla'}).click();
+   await a.getByRole('textbox',{name:'Mesaj'}).fill('Alıntı denemesi');
+   await a.getByRole('button',{name:'Gönder',exact:true}).click();
+   await b.locator('article').filter({hasText:'Alıntı denemesi'}).locator('blockquote').getByText('Selam Riders!',{exact:true}).waitFor();
+   a.once('dialog',d=>d.accept());
+   await first.getByRole('button',{name:'Mesajı sil',exact:true}).click();
+   await first.waitFor({state:'hidden'});
+   await b.getByText('Selam Riders!',{exact:true}).first().waitFor();
+  }
+
+  await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
+  await a.getByRole('button',{name:'Emoji ve GIF',exact:true}).click();
+  await a.getByRole('tab',{name:'Riders GIF',exact:true}).click();
+  await a.getByRole('button',{name:/GIF’ini seç/}).first().click();
+  assert.equal(await b.getByAltText(/Riders GIF/).count(),0,'picking a GIF must not send it');
+  await a.getByRole('button',{name:'GIF gönder',exact:true}).click();
+  await b.getByAltText(/Riders GIF/).waitFor();
   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
   await a.getByRole('button',{name:'Konum',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
