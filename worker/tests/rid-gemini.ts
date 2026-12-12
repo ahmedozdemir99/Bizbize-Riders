@@ -34,7 +34,10 @@ const stub:typeof fetch=async (input,init)=>{
  assert.deepEqual(Object.keys(body).sort(),['contents','generationConfig','systemInstruction']);
  assert.deepEqual(body.contents,[{role:'user',parts:[{text:prompt}]}]);
  assert.equal(body.generationConfig.candidateCount,1);
- assert.equal(body.generationConfig.maxOutputTokens,768);
+ assert.equal(body.generationConfig.maxOutputTokens,1200);
+ assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'LOW');
+ assert.match(body.systemInstruction.parts[0].text,/Rizeye gidilir mi/);
+ assert.match(body.systemInstruction.parts[0].text,/Güncel değer, yol açıklığı, haber başlığı veya kaynak uydurma/);
  assert(!body.tools);
  return Response.json(canned);
 };

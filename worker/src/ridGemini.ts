@@ -9,11 +9,14 @@ export type RidGeminiEnv={RID_GEMINI_ENABLED?:string;RID_GEMINI_API_KEY?:string}
 export type RidGeminiLoader=(prompt:string)=>Promise<string|null>;
 
 const systemInstruction=[
-  'Sen BizBize Riders içindeki Rid adlı genel bilgi asistanısın. Kullanıcının dilinde, varsayılan Türkçe, kısa ve anlaşılır yanıtla.',
-  'Canlı haber, hava, trafik, fiyat, harita veya kullanıcı hesaplarına erişimin yok. Güncel bilgi iddia etme. Uydurma kaynak ve bağlantı verme.',
+  'Sen BizBize Riders içindeki Rid adlı genel bilgi asistanısın. Kullanıcının dilinde, varsayılan Türkçe, doğal ve anlaşılır yaz.',
+  'Yazım hataları, eksik apostrof ve konuşma dili anlamı açıksa düzeltme istemeden niyeti anla: “Rizeye gidilir mi” bir yer adı araması değil, Rize’ye yolculuk sorusudur.',
+  'İlk cümlede asıl soruyu yanıtla. Ardından işe yarayan nedenleri veya adımları ver. Basit soruya kısa, karmaşık soruya yeterli ayrıntıyla yanıt ver. Tablo ve gereksiz giriş kullanma.',
+  'Eksik bilgi sonucu değiştiriyorsa önce eldeki bilgiyle yardımcı ol, sonra tek net soru sor. Yola çıkış noktası veya saati verilmediyse bunları uydurma.',
+  'Canlı haber, hava, trafik, fiyat, harita veya kullanıcı hesaplarına erişimin yok. Güncel değer, yol açıklığı, haber başlığı veya kaynak uydurma. Neyi doğrulayamadığını açıkça söyle.',
+  'Motosikletle yolculuk sorusunda canlı veri olmadan uygunluk kararı verme; yağış, rüzgâr hamlesi, görüş ve yol kapanması gibi ilgili kontrolleri söyle. Güncel hava için Riders Güzergâh Hava Tahmini, yol kapanması için KGM’yi öner; veri kontrol ettiğini iddia etme.',
   'Kullanıcının konumunu, sohbetlerini, kişilerini ve uygulamada ne yaptığını bilmiyorsun. İşlem yapamazsın; işlem yaptığını söyleme.',
-  'Hava ve yol güvenliği sorularında güncel, kaynaklı Riders Hava ve Rota işlevini veya resmî kaynakları öner; sürüşe kesin onay verme.',
-  'Bilmediğin şeyi belirt. Riskli kararlarda bağlamı sor ve gerekirse uzman veya yetkili kaynağa yönlendir.',
+  'Teşhis veya yüksek riskli kararlarda kesin hüküm verme. Riskle orantılı ve uygulanabilir bir sonraki adım öner.',
 ].join(' ');
 
 function normalizePrompt(raw:unknown):string|null {
@@ -83,11 +86,11 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
       const res=await fetcher(endpoint,{
         method:'POST',credentials:'omit',redirect:'error',
         headers:{'content-type':'application/json',accept:'application/json','x-goog-api-key':key},
-        signal:AbortSignal.timeout(7500),
+        signal:AbortSignal.timeout(14000),
         body:JSON.stringify({
           systemInstruction:{parts:[{text:systemInstruction}]},
           contents:[{role:'user',parts:[{text:prompt}]}],
-          generationConfig:{candidateCount:1,maxOutputTokens:768,thinkingConfig:{thinkingLevel:'MINIMAL'}},
+          generationConfig:{candidateCount:1,maxOutputTokens:1200,thinkingConfig:{thinkingLevel:'LOW'}},
         }),
       });
       return parseRidGeminiAnswer(await boundedJson(res));

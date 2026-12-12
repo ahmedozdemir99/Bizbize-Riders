@@ -606,11 +606,6 @@ export default function Pilot() {
         gemini={{
           status:signal=>api('/rid/gemini',session,'GET',undefined,signal),
           ask:(prompt,signal)=>api('/rid/gemini',session,'POST',{prompt,consent:true},signal),
-        }}
-        lookup={(section,signal)=>api('/rid/news?section='+encodeURIComponent(section),session,'GET',undefined,signal)}
-        reference={async (query,signal)=>{
-          const result=await api<{articles:{title:string;url:string;excerpt:string}[]}>('/rid/reference',session,'POST',{query},signal);
-          return {items:result.articles.map(({title,url,excerpt})=>({title,url,extract:excerpt}))};
         }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid}/>}
