@@ -100,7 +100,7 @@ async function launchWorkerFixture(){
   await b.getByRole('button',{name:'Gönder'}).click();
   await a.getByText('Aldım.',{exact:true}).waitFor();
   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
-  await a.getByRole('button',{name:'Konum paylaş',exact:true}).click();
+  await a.getByRole('button',{name:'Konum',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
   await a.getByRole('button',{name:'Konumu gönder'}).click();
   const locationLink=b.getByRole('link',{name:'Konumu Google Maps’te aç'});
@@ -121,7 +121,7 @@ async function launchWorkerFixture(){
   if(worker){
    await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
    const chooseFile=a.waitForEvent('filechooser');
-   await a.getByRole('button',{name:'Dosya seç',exact:true}).click();
+   await a.getByRole('button',{name:'Belge',exact:true}).click();
    await (await chooseFile).setFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
    await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
    await b.getByRole('button',{name:'rota.pdf',exact:true}).click();
@@ -165,6 +165,7 @@ async function launchWorkerFixture(){
   await incoming.waitFor({state:'hidden'});
   await a.getByText('Arama reddedildi.').waitFor();
   if(worker){
+   await a.getByLabel('Sohbet menüsü').click();
    await a.getByRole('button',{name:'Arama geçmişi'}).click();
    const hist=a.getByRole('dialog',{name:'Arama geçmişi'});
    await hist.waitFor();

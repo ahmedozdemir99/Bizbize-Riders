@@ -1,5 +1,5 @@
 import { useMemo,useState } from 'react';
-import { ChevronRight,EyeOff,MessageCircle,RotateCcw,SlidersHorizontal,Users } from 'lucide-react';
+import { ChevronRight,EyeOff,MessageCircle,RotateCcw,Search,SlidersHorizontal,Users } from 'lucide-react';
 import type { Rider } from '../services/pilot';
 
 function readHidden(userId:string):string[]{
@@ -35,7 +35,7 @@ export function PilotContactDirectory({userId,peers,onSelect}:{userId:string;pee
         {!showHidden&&<button type="button" aria-label={manage?'Kişi yönetimini kapat':'Kişileri yönet'} aria-pressed={manage} className="riders-bay-control" onClick={()=>{setSelected([]);setManage(!manage);}}><SlidersHorizontal size={16} aria-hidden="true"/>{manage?'Bitti':'Yönet'}</button>}
       </div>}
     </div>
-    {peers.length>1&&<input className="biker-input mb-3 w-full rounded-xl p-3 text-base" aria-label="Sürücü ara" placeholder="Sürücü ara…" value={query} onChange={event=>{setSelected([]);setQuery(event.target.value);}}/>}
+    {!!peers.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/><input aria-label="Sürücü ara" placeholder="Sürücü ara…" value={query} onChange={event=>{setSelected([]);setQuery(event.target.value);}}/></div>}
     {manage&&!!filtered.length&&<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <button type="button" className="min-h-11 rounded-lg border border-[#645044] px-2.5 text-xs" onClick={()=>setSelected(visibleSelected.length===filtered.length?[]:filtered.map(r=>r.id))}>{visibleSelected.length===filtered.length?'Seçimi kaldır':'Görünenleri seç'}</button>
       <button type="button" disabled={!visibleSelected.length} className="min-h-11 rounded-lg bg-[#a43812] px-2.5 text-xs disabled:opacity-50" onClick={()=>remove(visibleSelected)}>Seçilenleri kaldır ({visibleSelected.length})</button>

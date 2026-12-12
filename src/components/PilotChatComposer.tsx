@@ -1,7 +1,7 @@
-import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
-import {MapPin,Mic,Paperclip,Plus,Radio,Send} from 'lucide-react';
+import {useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
+import {ArrowLeft,Camera,FileText,Image,MapPin,Mic,Plus,Radio,Send,Smile,X} from 'lucide-react';
 import {PilotLiveLocation,type LiveGrant,type LivePoint,type PilotLiveLocationHandle} from './PilotLiveLocation';
-import {PilotMediaComposer,pilotVoiceAvailable,type PilotMediaHandle} from './PilotMediaComposer';
+import {PilotMediaComposer,pilotVoiceAvailable,type PilotMediaHandle,type PilotMediaPicker} from './PilotMediaComposer';
 
 type Props={
   draft:string;onDraft:(value:string)=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
@@ -12,77 +12,117 @@ type Props={
   onLiveStop:(id:string)=>Promise<void>;
 };
 const rowButton='flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc186]';
-const action='flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-[#332b26] focus-visible:bg-[#332b26] disabled:opacity-45';
+const tileOutline='focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc186]';
+const emojiOptions=[
+  ['😀','Neşeli'],['😊','Gülümseme'],['😂','Kahkaha'],['😎','Güneş gözlüğü'],
+  ['🤝','Tokalaşma'],['👍','Onay'],['🙌','Kutlama'],['🙏','Teşekkür'],
+  ['❤️','Kalp'],['🔥','Ateş'],['✨','Işıltı'],['🎉','Konfeti'],
+  ['🏍️','Motosiklet'],['🛣️','Yol'],['⛽','Yakıt'],['📍','İşaret'],
+  ['☕','Kahve'],['🌦️','Hava'],['✅','Tamam'],['👋','Selam'],
+] as const;
+
+function Tile({name,icon,colors,disabled=false,onClick}:{name:string;icon:ReactNode;colors:string;disabled?:boolean;onClick:()=>void}) {
+  return <button type="button" disabled={disabled} onClick={onClick}
+    className={'flex min-h-[5rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl px-0.5 py-1.5 text-center text-xs font-semibold leading-tight text-[#f0e4da] hover:bg-white/5 disabled:opacity-45 '+tileOutline}>
+    <span aria-hidden="true" className={'grid h-11 w-11 shrink-0 place-items-center rounded-full '+colors}>{icon}</span>
+    <span className="break-words">{name}</span>
+  </button>;
+}
 
 export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,locating,onStaticLocation,
   maxBytes,accept,onFile,onLiveStart,onLiveUpdate,onLiveStop}:Props) {
-  const [open,setOpen]=useState(false);
+  const [sheet,setSheet]=useState<'attachments'|'emoji'|null>(null);
   const [mediaActive,setMediaActive]=useState(false);
   const [liveActive,setLiveActive]=useState(false);
-  const menuId=useId();
-  const anchor=useRef<HTMLDivElement>(null);
-  const trigger=useRef<HTMLButtonElement>(null);
-  const firstAction=useRef<HTMLButtonElement>(null);
+  const sheetId=useId(),titleId=useId();
+  const dialog=useRef<HTMLDialogElement>(null);
+  const textField=useRef<HTMLInputElement>(null);
+  const selection=useRef<{start:number;end:number}|null>(null);
   const media=useRef<PilotMediaHandle>(null);
   const live=useRef<PilotLiveLocationHandle>(null);
   const locked=busy||toolsDisabled;
   const text=!!draft.trim();
 
+  function closeSheet(){
+    if(dialog.current?.open)dialog.current.close();
+    setSheet(null);
+  }
+  function openSheet(){
+    const field=textField.current;
+    selection.current=field&&field.selectionStart!==null&&field.selectionEnd!==null?
+      {start:field.selectionStart,end:field.selectionEnd}:null;
+    setSheet('attachments');
+  }
   useEffect(()=>{
-    if(!open)return;
-    const outside=(event:PointerEvent)=>{
-      if(event.target instanceof Node&&!anchor.current?.contains(event.target))setOpen(false);
-    };
-    const escape=(event:KeyboardEvent)=>{
-      if(event.key!=='Escape')return;
-      event.preventDefault();setOpen(false);trigger.current?.focus();
-    };
-    document.addEventListener('pointerdown',outside);
-    document.addEventListener('keydown',escape);
-    return ()=>{
-      document.removeEventListener('pointerdown',outside);
-      document.removeEventListener('keydown',escape);
-    };
-  },[open]);
-
+    const element=dialog.current;
+    if(sheet&&element&&!element.open)element.showModal();
+    if(!sheet&&element?.open)element.close();
+  },[sheet]);
   useEffect(()=>{
-    if(locked)setOpen(false);
+    if(locked&&dialog.current?.open)closeSheet();
   },[locked]);
 
+  function pick(target:PilotMediaPicker) {
+    // Release the modal's inert background synchronously and preserve this click's
+    // activation so browsers can open the file or camera picker.
+    closeSheet();media.current?.chooseFile(target);
+  }
+  function insertEmoji(value:string) {
+    const from=Math.min(draft.length,selection.current?.start??draft.length);
+    const to=Math.max(from,Math.min(draft.length,selection.current?.end??draft.length));
+    const next=draft.slice(0,from)+value+draft.slice(to);
+    if(next.length>4000)return;
+    onDraft(next);closeSheet();
+    const field=textField.current;
+    field?.focus();
+    requestAnimationFrame(()=>field?.setSelectionRange(from+value.length,from+value.length));
+  }
+
   return <>
-    <PilotLiveLocation ref={live} compact onActiveChange={setLiveActive} disabled={toolsDisabled}
+    <PilotLiveLocation ref={live} compact onActiveChange={setLiveActive} disabled={locked}
       onStart={onLiveStart} onUpdate={onLiveUpdate} onStop={onLiveStop}/>
-    <PilotMediaComposer ref={media} compact onActiveChange={setMediaActive} disabled={toolsDisabled}
+    <PilotMediaComposer ref={media} compact onActiveChange={setMediaActive} disabled={locked}
       maxBytes={maxBytes} accept={accept} onSend={onFile}/>
     <form className="relative flex shrink-0 items-center gap-2 border-t border-[#332b26] p-2" aria-label="Sohbet yazma alanı"
-      onSubmit={event=>{setOpen(false);onSubmit(event);}}>
-      <div ref={anchor} className="relative isolate shrink-0">
-        <button type="button" ref={trigger} aria-label="Paylaşım seçenekleri" aria-controls={menuId} aria-expanded={open}
-          disabled={locked} className={rowButton+' border border-[#645044] bg-[#211c18] text-[#ffdebd]'}
-          onClick={event=>{
-            setOpen(!open);
-            if(event.detail===0&&!open)requestAnimationFrame(()=>firstAction.current?.focus());
-          }}><Plus size={22} aria-hidden="true"/></button>
-        {open&&<div id={menuId} role="group" aria-label="Paylaşım seçenekleri"
-          className="absolute bottom-full left-0 z-20 mb-2 w-48 max-w-[calc(100vw-3rem)] rounded-xl border border-[#645044] bg-[#211c18] p-1 text-[#ffe9d1] shadow-xl">
-          <button type="button" ref={firstAction} disabled={mediaActive} className={action} onClick={()=>{setOpen(false);media.current?.chooseFile();}}>
-            <Paperclip size={18} aria-hidden="true"/>Dosya seç
-          </button>
-          <button type="button" disabled={locating} aria-label="Konum paylaş" className={action} onClick={()=>{setOpen(false);onStaticLocation();}}>
-            <MapPin size={18} aria-hidden="true"/>{locating?'Konum alınıyor…':'Şu anki konum'}
-          </button>
-          <button type="button" disabled={liveActive} className={action} onClick={()=>{setOpen(false);live.current?.openConsent();}}>
-            <Radio size={18} aria-hidden="true"/>Canlı konum
-          </button>
-        </div>}
-      </div>
-      <input className="biker-input h-11 min-w-0 flex-1 rounded-3xl px-3 text-base" aria-label="Mesaj"
-        placeholder="Mesaj yaz…" value={draft} onChange={event=>onDraft(event.target.value)} onFocus={()=>setOpen(false)} maxLength={4000}/>
+      onSubmit={event=>{closeSheet();onSubmit(event);}}>
+      <button type="button" aria-label="Paylaşım seçenekleri" aria-controls={sheetId} aria-haspopup="dialog" aria-expanded={!!sheet}
+        disabled={locked} className={rowButton+' border border-[#645044] bg-[#211c18] text-[#ffdebd]'}
+        onClick={openSheet}><Plus size={22} aria-hidden="true"/></button>
+      <input ref={textField} className="biker-input h-11 min-w-0 flex-1 rounded-3xl px-3 text-base" aria-label="Mesaj"
+        placeholder="Mesaj yaz…" value={draft} onChange={event=>onDraft(event.target.value)} maxLength={4000}/>
       {text?<button type="submit" className={rowButton+' bg-[#a43812] text-white'} aria-label="Gönder" disabled={busy}>
         <Send size={19} aria-hidden="true"/>
       </button>:<button type="button" className={rowButton+' bg-[#a43812] text-white'} aria-label="Ses kaydet"
         disabled={locked||mediaActive||!pilotVoiceAvailable()}
-        onClick={()=>{setOpen(false);media.current?.startVoice();}}><Mic size={19} aria-hidden="true"/></button>}
+        onClick={()=>{closeSheet();media.current?.startVoice();}}><Mic size={19} aria-hidden="true"/></button>}
     </form>
+    <dialog ref={dialog} id={sheetId} aria-labelledby={titleId}
+      onCancel={event=>{event.preventDefault();sheet==='emoji'?setSheet('attachments'):closeSheet();}}
+      onClick={event=>{if(event.target===event.currentTarget)closeSheet();}}
+      className="fixed inset-x-0 top-auto bottom-0 m-auto mb-0 max-h-[74dvh] w-full max-w-[30rem] overflow-auto rounded-t-[1.5rem] border border-[#49392f] bg-[#211c18] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/65">
+      <div className="px-3 pt-2 sm:px-5" style={{paddingBottom:'max(16px, env(safe-area-inset-bottom, 0px))'}}>
+        <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#786459]" aria-hidden="true"/>
+        <header className="mb-1.5 flex items-center gap-2 px-1">
+          {sheet==='emoji'&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
+            onClick={()=>setSheet('attachments')}><ArrowLeft size={19} aria-hidden="true"/></button>}
+          <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold">{sheet==='emoji'?'Emoji':'Paylaşım seçenekleri'}</h2>
+          <button type="button" aria-label="Paylaşım seçeneklerini kapat" autoFocus className={rowButton+' text-[#efd8c6]'}
+            onClick={closeSheet}><X size={20} aria-hidden="true"/></button>
+        </header>
+        {sheet==='emoji'?<div className="grid grid-cols-5 gap-1 rounded-xl border border-[#49392f] p-2">
+          {emojiOptions.map(([value,name])=><button key={value} type="button" aria-label={name+' emojisini ekle'}
+            onClick={()=>insertEmoji(value)} disabled={draft.length>3999} className={'min-h-11 min-w-0 rounded-lg text-xl hover:bg-white/5 disabled:opacity-45 '+tileOutline}>{value}</button>)}
+        </div>:<div className="grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-6 sm:gap-x-1">
+          <Tile name="Galeri" icon={<Image size={20}/>} colors="bg-violet-900/70 text-violet-100" disabled={mediaActive||locked} onClick={()=>pick('gallery')}/>
+          <Tile name="Kamera" icon={<Camera size={20}/>} colors="bg-fuchsia-900/70 text-fuchsia-100" disabled={mediaActive||locked} onClick={()=>pick('camera')}/>
+          <Tile name="Belge" icon={<FileText size={20}/>} colors="bg-blue-900/70 text-blue-100" disabled={mediaActive||locked} onClick={()=>pick('document')}/>
+          <Tile name={locating?'Konum alınıyor…':'Konum'} icon={<MapPin size={20}/>} colors="bg-emerald-900/75 text-emerald-100" disabled={locating||locked}
+            onClick={()=>{closeSheet();onStaticLocation();}}/>
+          <Tile name="Canlı konum" icon={<Radio size={20}/>} colors="bg-teal-900/75 text-teal-100" disabled={liveActive||locked}
+            onClick={()=>{closeSheet();live.current?.openConsent();}}/>
+          <Tile name="Emoji" icon={<Smile size={20}/>} colors="bg-amber-900/75 text-amber-100" onClick={()=>setSheet('emoji')}/>
+        </div>}
+      </div>
+    </dialog>
   </>;
 }

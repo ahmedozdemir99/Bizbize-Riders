@@ -2,7 +2,8 @@ import {useEffect,useImperativeHandle,useRef,useState,type ChangeEvent,type Ref}
 import {FileUp,Mic,Send,Square,X} from 'lucide-react';
 
 type Candidate={file:File;voice:boolean;preview?:string};
-export type PilotMediaHandle={chooseFile:()=>void;startVoice:()=>void};
+export type PilotMediaPicker='gallery'|'camera'|'document';
+export type PilotMediaHandle={chooseFile:(picker?:PilotMediaPicker)=>void;startVoice:()=>void};
 type Props={
   ref?:Ref<PilotMediaHandle>;compact?:boolean;onActiveChange?:(active:boolean)=>void;
   /** Resolve only after a successful upload; reject to keep the local draft. */
@@ -31,11 +32,19 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
   const preview=useRef<string|null>(null);
   const timers=useRef<{clock?:number;end?:number}>({});
   const picker=useRef<HTMLInputElement>(null);
+  const gallery=useRef<HTMLInputElement>(null);
+  const camera=useRef<HTMLInputElement>(null);
+  const allowed=accept.split(',').map(type=>type.trim()).filter(Boolean);
+  const galleryTypes=allowed.filter(type=>type.startsWith('image/')||type.startsWith('video/')).join(',');
+  const cameraTypes=allowed.filter(type=>type.startsWith('image/')&&!type.endsWith('/gif')).join(',');
   const canRecord=pilotVoiceAvailable();
   const active=state!=='ready'||!!draft;
   useEffect(()=>{onActiveChange?.(active);},[active,onActiveChange]);
   useImperativeHandle(ref,()=>({
-    chooseFile(){if(!disabled&&!active)picker.current?.click();},
+    chooseFile(mode='document'){
+      if(disabled||active)return;
+      (mode==='gallery'?gallery:mode==='camera'?camera:picker).current?.click();
+    },
     startVoice(){void start();},
   }));
 
@@ -136,7 +145,11 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
   const button='inline-flex min-h-11 items-center gap-2 rounded-xl border border-zinc-700 px-3 py-2 text-sm disabled:opacity-50';
   const accent='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
   return <>
-    {compact&&<input ref={picker} type="file" hidden aria-label="Dosya seç" disabled={disabled} accept={accept} onChange={choose}/>}
+    {compact&&<>
+      <input ref={gallery} type="file" hidden aria-label="Galeriden seç" disabled={disabled} accept={galleryTypes||'image/*,video/*'} onChange={choose}/>
+      <input ref={camera} type="file" hidden aria-label="Arka kamerayı aç" disabled={disabled} accept={cameraTypes||'image/*'} capture="environment" onChange={choose}/>
+      <input ref={picker} type="file" hidden aria-label="Belge seç" disabled={disabled} accept={accept} onChange={choose}/>
+    </>}
     {(!compact||active||error)&&<div className="shrink-0 space-y-2 border-t border-zinc-800 px-2 py-2">
     {!compact&&state==='ready'&&!draft&&<div className="flex flex-wrap gap-2">
       <label className={button+' cursor-pointer focus-within:outline-2 focus-within:outline-offset-2'}>

@@ -215,3 +215,33 @@
 .riders-dial-button {margin-top:auto;max-width:100%;font-size:.7rem;padding-inline:.35rem;}
 .riders-retry-weather {min-height:44px;color:#ffd3a9;font-size:.69rem;text-decoration:underline;}
 .riders-instrument-meter {height:3px;border-radius:1rem;opacity:.7;background:repeating-linear-gradient(90deg,#bb6a3f 0 4px,transparent 4px 8px);}
+
+.riders-dock-space {padding-bottom:calc(5.8rem + env(safe-area-inset-bottom,0px));}
+.riders-bottom-dock {
+  position:fixed;z-index:24;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,42rem);
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.15rem;
+  padding:.35rem .4rem calc(.35rem + env(safe-area-inset-bottom,0px));
+  border-top:1px solid #4e3527;border-radius:1.05rem 1.05rem 0 0;
+  background:linear-gradient(#201a16,#141311);box-shadow:0 -8px 25px #0009;
+}
+.riders-dock-item {min-width:0;min-height:58px;display:flex;flex-direction:column;gap:.18rem;align-items:center;justify-content:center;color:#dcc9bb;font-weight:700;font-size:.67rem;}
+.riders-dock-icon {display:grid;place-items:center;width:2.75rem;height:1.8rem;border-radius:1rem;}
+.riders-dock-item[aria-current=page] {color:#ffd1aa;}
+.riders-dock-item[aria-current=page] .riders-dock-icon {background:#66351e;color:#ffcfab;}
+.riders-roster-search {display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem;min-height:44px;padding:.2rem .72rem;color:#ffb98a;background:#171513;border:1px solid #48362c;border-radius:1.5rem;}
+.riders-roster-search svg {flex:none;}
+.riders-roster-search input {min-width:0;flex:1;color:#fff2e6;background:transparent;font-size:1rem;outline:none;}
+.riders-roster-search:focus-within {outline:2px solid #ffad6c;outline-offset:2px;}
+.riders-chat-surface {min-height:calc(100dvh - 3.1rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 3.1rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));}
+.riders-chat-head {display:flex;min-width:0;flex:none;align-items:center;gap:.25rem;border-bottom:1px solid #3e3026;padding:.35rem .38rem;background:linear-gradient(110deg,#1e1713,#151412);}
+.riders-chat-head-button {display:grid;place-items:center;min-width:42px;min-height:44px;border-radius:.7rem;color:#ffe0c8;cursor:pointer;}
+.riders-chat-head-button:disabled {opacity:.45;cursor:auto;}
+.riders-chat-head-button:hover,.riders-chat-options[open] .riders-chat-head-button {background:#382318;}
+.riders-chat-avatar {display:grid;place-items:center;width:2rem;height:2rem;flex:none;border-radius:50%;border:1px solid #854724;background:#3c2216;color:#ffc599;font-weight:800;margin-right:.2rem;}
+.riders-chat-options {position:relative;flex:none;}
+.riders-chat-options summary {list-style:none;}
+.riders-chat-options summary::-webkit-details-marker {display:none;}
+.riders-chat-flyout {position:absolute;z-index:20;top:100%;right:0;width:10.5rem;border:1px solid #594033;border-radius:.65rem;padding:.2rem;background:#241b15;box-shadow:0 8px 20px #0008;}
+.riders-chat-flyout button {display:flex;align-items:center;gap:.5rem;min-height:44px;width:100%;padding:.3rem .55rem;text-align:left;border-radius:.4rem;font-size:.8rem;}
+.riders-chat-flyout button:hover {background:#3f291e;}
+.riders-chat-log {background:radial-gradient(ellipse at 94% 100%,#4d2c1844,transparent 60%),repeating-linear-gradient(135deg,#141313 0 5px,#161412 5px 7px);}
