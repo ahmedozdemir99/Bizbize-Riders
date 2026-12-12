@@ -297,3 +297,45 @@
 .riders-quick-chat div {display:flex;flex-wrap:wrap;gap:.32rem;}
 .riders-quick-chat button {width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,#653921,#2e1c14);border:1px solid #c37c50;color:#ffe6d3;font-family:'Oswald',sans-serif;font-size:1.1rem;font-weight:650;}
 .riders-quick-chat button:hover {background:#783f21;}
+
+/* Keep the rider chooser legible against the asphalt theme. */
+.riders-picker .riders-picker-head .riders-chat-head-button,
+.riders-picker .riders-roster-bay > div:first-child .riders-bay-control {
+  min-width:44px;
+  min-height:44px;
+  border:1px solid #ffb27a;
+  background:#ff9858;
+  color:#21140f;
+  font-weight:700;
+}
+.riders-picker .riders-picker-head .riders-chat-head-button:hover,
+.riders-picker .riders-roster-bay > div:first-child .riders-bay-control:hover {
+  background:#ffb781;
+}
+.riders-picker .riders-roster-bay .riders-roster-row {
+  border-color:#aa5830;
+  background:linear-gradient(95deg,#39251b,#251b16);
+}
+.riders-picker .riders-roster-bay .riders-roster-row:hover {
+  border-color:#ffae76;
+  background:#482a1b;
+}
+.riders-picker .riders-roster-bay .riders-roster-emblem {
+  background:#ff9858;
+  border-color:#ffb27a;
+  color:#21140f;
+  box-shadow:none;
+}
+.riders-picker .riders-roster-bay .riders-roster-action {
+  padding:.35rem;
+  border:1px solid #a3542e;
+  border-radius:.55rem;
+  color:#ffc29b;
+}
+.riders-picker button:focus-visible {
+  outline:2px solid #ffca9f;
+  outline-offset:2px;
+}
+@media (forced-colors:active) {
+  .riders-picker .riders-roster-bay .riders-roster-row {border-color:ButtonText;}
+}

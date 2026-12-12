@@ -51,7 +51,19 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert.equal(await p.getByRole('region',{name:'Sürücü rehberi'}).count(),0);
   await p.getByRole('button',{name:'Yeni sohbet',exact:true}).click();
   const picker=p.getByRole('dialog',{name:'Sürücü seç'});
-  await picker.getByRole('button',{name:'Deniz',exact:true}).click();
+  await picker.waitFor();
+  assert.equal(await picker.locator('.riders-handlebar-mark').count(),0);
+  for(const name of ['Kişileri yönet','Sohbetlere dön']){
+   const b=picker.getByRole('button',{name,exact:true});
+   assert(await b.evaluate(e=>e.getBoundingClientRect().height>=44));
+   // The back button can start hovered; either orange is valid.
+   const colors=['rgb(255, 152, 88)','rgb(255, 183, 129)'];
+   assert(colors.includes(await b.evaluate(e=>getComputedStyle(e).backgroundColor)));
+  }
+  const rider=picker.getByRole('button',{name:'Deniz',exact:true});
+  assert.equal(await rider.locator('.riders-roster-emblem').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 152, 88)');
+  assert(await picker.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await rider.click();
   await picker.waitFor({state:'hidden'});
   await p.getByRole('log',{name:'Sohbet mesajları'}).waitFor();
   if(process.env.RIDERS_ASSERT_NO_CHAT_COCKPIT)assert.equal(await cockpit.isVisible(),false);
