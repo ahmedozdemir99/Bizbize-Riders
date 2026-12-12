@@ -1,0 +1,14 @@
+8133600d442ffafd2ed935ded02612073f212688  riders-commons-holeshot.gif
+86211fe66f21345f1896a1266cd0d288274e580c  riders-noto-coffee.gif
+b3bdb910fc92435a2ef7bf31b5acb3e0d9fffa8e  riders-noto-fire.gif
+d84408d4bbec4b37ff3d009024dd266e38deabfa  riders-noto-flag.gif
+4c18c39648687c9e7932b7ce16a8ebb3108a5b8c  riders-noto-fuel.gif
+788fe328b9271e6a491f82c224e2d30ff6102ca5  riders-noto-motorcycle.gif
+ca3c23ec812dc1fcea9db29b973afb2d0a536a2d  riders-noto-wave.gif
+af337c1105a44d180ef7ceae947be56a880fe6c4  riders-commons-holeshot.png
+fd44895d2f2a902b159066c8922f8121d201f4c2  riders-noto-coffee.png
+a6da49643b02d0fc28ba9fc7e8671deaa0516c20  riders-noto-fire.png
+21cbc9d1958ad93788b49483ed31cb170036f41f  riders-noto-flag.png
+5fc8aecaad1dc88b1d7b6622b33702b5c3bfaf2a  riders-noto-fuel.png
+23c9e7880c3b071046cb436410c25bb53e669bd0  riders-noto-motorcycle.png
+e4107e914c3b2323043ba4ca06e7afd941080b97  riders-noto-wave.png

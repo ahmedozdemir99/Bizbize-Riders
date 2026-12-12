@@ -46,11 +46,11 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
     if(dialog.current?.open)dialog.current.close();
     setSheet(null);
   }
-  function openSheet(){
+  function openSheet(mode:'attachments'|'emoji'){
     const field=textField.current;
     selection.current=field&&field.selectionStart!==null&&field.selectionEnd!==null?
       {start:field.selectionStart,end:field.selectionEnd}:null;
-    setSheet('attachments');
+    setSheet(mode);
   }
   useEffect(()=>{
     const element=dialog.current;
@@ -89,11 +89,16 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
     </div>}
     <form className="relative flex shrink-0 items-center gap-2 border-t border-[#303c53] p-2" aria-label="Sohbet yazma alanı"
       onSubmit={event=>{closeSheet();onSubmit(event);}}>
-      <button type="button" aria-label="Paylaşım seçenekleri" aria-controls={sheetId} aria-haspopup="dialog" aria-expanded={!!sheet}
+      <button type="button" aria-label="Paylaşım seçenekleri" aria-controls={sheetId} aria-haspopup="dialog" aria-expanded={sheet==='attachments'||sheet==='quick'}
         disabled={locked} className={rowButton+' border border-[#566987] bg-[#17243a] text-[#ffd5e3]'}
-        onClick={openSheet}><Plus size={22} aria-hidden="true"/></button>
-      <input ref={textField} className="biker-input h-11 min-w-0 flex-1 rounded-3xl px-3 text-base" aria-label="Mesaj"
-        placeholder="Mesaj yaz…" value={draft} onChange={event=>onDraft(event.target.value)} maxLength={4000}/>
+        onClick={()=>openSheet('attachments')}><Plus size={22} aria-hidden="true"/></button>
+      <div className="biker-input flex h-11 min-w-0 flex-1 items-center rounded-3xl">
+        <button type="button" aria-label="Emoji ve GIF" title="Emoji ve GIF" aria-controls={sheetId} aria-haspopup="dialog" aria-expanded={sheet==='emoji'}
+          disabled={locked} className="grid h-11 min-w-11 shrink-0 place-items-center rounded-full text-[#b5d8fc] hover:bg-[#4661824a] focus-visible:outline-2 disabled:opacity-50"
+          onClick={()=>openSheet('emoji')}><Smile size={20} aria-hidden="true"/></button>
+        <input ref={textField} className="h-full min-w-0 flex-1 rounded-r-3xl bg-transparent pr-3 text-base outline-none" aria-label="Mesaj"
+          placeholder="Mesaj yaz…" value={draft} onChange={event=>onDraft(event.target.value)} maxLength={4000}/>
+      </div>
       {text?<button type="submit" className={rowButton+' bg-[#a52e57] text-white'} aria-label="Gönder" disabled={busy}>
         <Send size={19} aria-hidden="true"/>
       </button>:<button type="button" className={rowButton+' bg-[#a52e57] text-white'} aria-label="Ses kaydet"
@@ -101,13 +106,13 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
         onClick={()=>{closeSheet();media.current?.startVoice();}}><Mic size={19} aria-hidden="true"/></button>}
     </form>
     <dialog ref={dialog} id={sheetId} aria-labelledby={titleId}
-      onCancel={event=>{event.preventDefault();sheet==='emoji'||sheet==='quick'?setSheet('attachments'):closeSheet();}}
+      onCancel={event=>{event.preventDefault();sheet==='quick'?setSheet('attachments'):closeSheet();}}
       onClick={event=>{if(event.target===event.currentTarget)closeSheet();}}
       className="fixed inset-x-0 top-auto bottom-0 m-auto mb-0 max-h-[74dvh] w-full max-w-[30rem] overflow-auto rounded-t-[1.5rem] border border-[#36465e] bg-[#17243a] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/65">
       <div className="px-3 pt-2 sm:px-5" style={{paddingBottom:'max(16px, env(safe-area-inset-bottom, 0px))'}}>
         <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#657894]" aria-hidden="true"/>
         <header className="mb-1.5 flex items-center gap-2 px-1">
-          {(sheet==='emoji'||sheet==='quick')&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
+          {sheet==='quick'&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
             onClick={()=>setSheet('attachments')}><ArrowLeft size={19} aria-hidden="true"/></button>}
           <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold">{sheet==='emoji'?'Emoji ve GIF':sheet==='quick'?'Hazır mesajlar':'Paylaşım seçenekleri'}</h2>
           <button type="button" aria-label="Paylaşım seçeneklerini kapat" autoFocus className={rowButton+' text-[#e1ebf8]'}
@@ -122,7 +127,6 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
           <Tile name="Canlı konum" icon={<Radio size={20}/>} colors="bg-teal-900/75 text-teal-100" disabled={liveActive||locked}
             onClick={()=>{closeSheet();live.current?.openConsent();}}/>
           <Tile name="Hazır mesaj" icon={<Route size={20}/>} colors="bg-[#324668] text-[#e6f0ff]" onClick={()=>setSheet('quick')}/>
-          <Tile name="Emoji ve GIF" icon={<Smile size={20}/>} colors="bg-[#4d426a] text-[#f1e7ff]" onClick={()=>setSheet('emoji')}/>
         </div>}
       </div>
     </dialog>

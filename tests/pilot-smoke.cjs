@@ -107,10 +107,12 @@ async function launchWorkerFixture(){
   await a.getByText('Aldım.',{exact:true}).waitFor();
   if(worker){
    const first=a.locator('article').filter({has:a.locator('p.whitespace-pre-wrap').filter({hasText:/^Selam Riders!$/})});
+   await first.getByLabel('Mesaj seçenekleri').click();
    await first.getByRole('button',{name:'Mesajı yanıtla'}).click();
    await a.getByRole('textbox',{name:'Mesaj'}).fill('Alıntı denemesi');
    await a.getByRole('button',{name:'Gönder',exact:true}).click();
    await b.locator('article').filter({hasText:'Alıntı denemesi'}).locator('blockquote').getByText('Selam Riders!',{exact:true}).waitFor();
+   await first.getByLabel('Mesaj seçenekleri').click();
    a.once('dialog',d=>d.accept());
    await first.getByRole('button',{name:'Mesajı sil',exact:true}).click();
    await first.waitFor({state:'hidden'});
@@ -118,12 +120,18 @@ async function launchWorkerFixture(){
   }
 
   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
+  const share=a.getByRole('dialog',{name:'Paylaşım seçenekleri',exact:true});
+  assert.equal(await share.getByRole('button',{name:'Emoji ve GIF',exact:true}).count(),0);
+  await share.getByRole('button',{name:'Hazır mesaj',exact:true}).click();
+  await a.getByRole('button',{name:'Biraz gecikeceğim',exact:true}).click();
+  assert.equal(await a.getByRole('textbox',{name:'Mesaj'}).inputValue(),'Biraz gecikeceğim.');
+  await a.getByRole('textbox',{name:'Mesaj'}).fill('');
   await a.getByRole('button',{name:'Emoji ve GIF',exact:true}).click();
   await a.getByRole('tab',{name:'Riders GIF',exact:true}).click();
   await a.getByRole('button',{name:/GIF’ini seç/}).first().click();
-  assert.equal(await b.getByAltText(/Riders GIF/).count(),0,'picking a GIF must not send it');
+  assert.equal(await b.getByAltText(/ · Riders GIF$/).count(),0,'picking a GIF must not send it');
   await a.getByRole('button',{name:'GIF gönder',exact:true}).click();
-  await b.getByAltText(/Riders GIF/).waitFor();
+  await b.getByAltText(/ · Riders GIF$/).waitFor();
   await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
   await a.getByRole('button',{name:'Konum',exact:true}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();

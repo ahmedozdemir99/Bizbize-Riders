@@ -1,0 +1,22 @@
+Ready-made GIF collection for BizBize Riders
+
+Animated Noto Emoji by Google. CC BY 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+Official catalogue: https://googlefonts.github.io/noto-emoji-animation/
+Official licensing: https://googlefonts.github.io/noto-emoji-files/?view=docs
+Original creator artwork has not been redrawn. Local copies are resized and GIF frames/colors optimized for phone delivery.
+The source assets for the local copies are 512.gif / 512.png from version 17.0:
+riders-noto-motorcycle — Motorcycle — https://fonts.gstatic.com/s/e/notoemoji/17.0/1f3cd/
+riders-noto-fuel — Fuel pump — https://fonts.gstatic.com/s/e/notoemoji/17.0/26fd/
+riders-noto-flag — Chequered flag — https://fonts.gstatic.com/s/e/notoemoji/17.0/1f3c1/
+riders-noto-coffee — Hot beverage — https://fonts.gstatic.com/s/e/notoemoji/17.0/2615/
+riders-noto-wave — Waving hand — https://fonts.gstatic.com/s/e/notoemoji/17.0/1f44b/
+riders-noto-fire — Fire — https://fonts.gstatic.com/s/e/notoemoji/17.0/1f525/
+
+Casanovan dedicated the following to the public domain worldwide (per Wikimedia Commons).
+riders-commons-holeshot — The Perpetual Holeshot Machine:
+https://commons.wikimedia.org/wiki/File:Holeshot.gif
+Original source SHA-1 (matched before optimization): 5ce63c78921a93412db60228316824f4063129be.
+Local GIF is resized and frame/color-optimized. PNG is a resized first-frame thumbnail.
+
+Local delivery only. Publisher websites are not contacted by the app to render these images.

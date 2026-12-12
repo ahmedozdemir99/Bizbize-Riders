@@ -1,3 +1,4 @@
+import {PilotSwipeQuote} from './PilotSwipeQuote';
 import {PilotGroupVoice,type RoadAlertId} from './PilotGroupVoice';
 import {PilotRideMeetup} from './PilotRideMeetup';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
@@ -322,7 +323,9 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
           {!messages.length&&<p className="p-2 text-sm text-[#c5d2e6]">{messagesLoaded?'Henüz mesaj yok.':'Mesajlar yükleniyor…'}</p>}
           {messages.map(message=>{
             const gif=parseMotoGif(message.text);
-            return <article key={message.id} className={'max-w-[90%] rounded-xl p-2 '+(message.senderId===session.user.id?'ml-auto bg-[#522440]':'mr-auto bg-[#17243a]')}>
+            const mine=message.senderId===session.user.id;
+            return <PilotSwipeQuote key={message.id} disabled={busy} onQuote={()=>quoteMessage(message)} data-mine={mine}
+              className={'riders-message-bubble max-w-[90%] px-2.5 py-1.5 '+(mine?'ml-auto':'mr-auto')}>
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 break-words text-xs font-semibold text-[#ffd5e3]">{sender(message)}</p>
                 <button type="button" aria-label="Kortej mesajı seçenekleri" aria-expanded={toolsMessage===message.id} onClick={()=>setToolsMessage(old=>old===message.id?'':message.id)}
@@ -332,13 +335,13 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
                 <button type="button" disabled={busy} className="flex min-h-9 items-center gap-2 whitespace-nowrap rounded-md px-2 text-xs hover:bg-[#293d5c]" onClick={()=>{setToolsMessage('');quoteMessage(message);}}><Reply size={14} aria-hidden="true"/>Yanıtla</button>
                 <button type="button" disabled={busy} className="flex min-h-9 items-center gap-2 whitespace-nowrap rounded-md px-2 text-xs text-[#ffb7c9] hover:bg-[#293d5c]" onClick={()=>{setToolsMessage('');hideMessage(message);}}><Trash2 size={14} aria-hidden="true"/>Benden sil</button>
               </div>}
-              {message.replyTo&&<blockquote className="my-1 min-w-0 border-l-2 border-[#ff9bbd] bg-black/20 px-2 py-1 text-xs">
+              {message.replyTo&&<blockquote className="riders-message-quote my-1 min-w-0 px-2 py-1.5 text-xs">
                 <p className="truncate font-semibold text-[#c0e8ff]">{sender(message.replyTo)}</p>
                 <p className="line-clamp-2 break-words text-[#d3deef]">{quoteText(message.replyTo.text)}</p>
               </blockquote>}
               {gif?<PilotMotoGif id={gif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
               {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
-            </article>;
+            </PilotSwipeQuote>;
           })}<div ref={bottom}/>
         </div>
         <details key={group.id} ref={quickMessages} className="rounded-lg border border-[#36465e] px-2">

@@ -1,3 +1,4 @@
+import {PilotSwipeQuote} from './components/PilotSwipeQuote';
 import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
 import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
@@ -606,13 +607,15 @@ export default function Pilot() {
             {messages.map(message=>{
               const mine=message.senderId===session.user.id;
               const location=decodePilotLocation(message.text),attached=attachmentLabel(message.text),motoGif=parseMotoGif(message.text);
+              const reply=()=>setReplyDraft({peer:peer.id,message});
               return <div key={message.id} className={`flex ${mine?'justify-end':'justify-start'}`}>
-                <article data-read-message-id={mine?undefined:message.id} className={`min-w-0 max-w-[84%] rounded-xl p-3 ${mine?'bg-[#391e37]':'bg-[#17243a]'}`}>
+                <PilotSwipeQuote data-read-message-id={mine?undefined:message.id} data-mine={mine} onQuote={reply} disabled={!!busy}
+                  className="riders-message-bubble max-w-[85%] px-2.5 pb-0.5 pt-2">
                   {message.replyTo&&<PilotQuote quote={message.replyTo} selfId={session.user.id} peerName={peer.name}/>}
                   {location?<PilotStaticLocation location={location}/>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:motoGif?<PilotMotoGif id={motoGif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
                   <PilotMessageTools message={message} mine={mine} clock={Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}
-                    onHide={()=>void hideMessage(message.id)} onReact={emoji=>void reactTo(message.id,emoji)} onReply={()=>setReplyDraft({peer:peer.id,message})}/>
-                </article>
+                    onHide={()=>void hideMessage(message.id)} onReact={emoji=>void reactTo(message.id,emoji)} onReply={reply}/>
+                </PilotSwipeQuote>
               </div>;
             })}
             <div ref={bottom}/>
