@@ -1,11 +1,13 @@
+import type {Ref} from 'react';
+import {RidFrog} from './RidFrog';
 import type {Rider} from '../services/pilot';
 import { ChainEdge,MotorcycleWatermark } from './RidersMotifs';
 import { BrandLogo } from './BrandLogo';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { PilotNewChatButton } from './PilotInbox';
 
-export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent}:{
-  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;onNewChat:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;
+export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent,ridRef,ridOpen,onRid}:{
+  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;onNewChat:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;ridRef:Ref<HTMLButtonElement>;ridOpen:boolean;onRid:()=>void;
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
@@ -17,7 +19,12 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
         <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
         <p className="mt-2 max-w-full break-words text-sm text-[#d1dff4]">Selam, {name}.</p>
       </div>
-      <BrandLogo className="riders-garage-logo h-20 w-20 rounded-2xl sm:h-28 sm:w-28"/>
+      <button type="button" ref={ridRef} className="riders-rid-button" title="Rid · Sürüş asistanı"
+        aria-label="Rid sürüş asistanı" aria-haspopup="dialog" aria-expanded={ridOpen} onClick={onRid}>
+        <RidFrog className="riders-rid-frog"/>
+        <span>Rid</span>
+      </button>
+      <BrandLogo className="riders-garage-logo rounded-2xl"/>
     </div>
     <div className="riders-garage-footer">
       <span className="riders-online" role="status"><span aria-hidden="true" data-connected={online===true}/>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı yok'}</span>

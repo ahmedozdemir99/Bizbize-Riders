@@ -1,15 +1,9 @@
+import {RidFrog} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
 import {getPlaceWeather,getRouteForecast} from '../services/routeWeather';
 import {identifyKaskIntent,kaskFollowup,kaskHelp,kaskPlaceAnswer,kaskRouteAnswer,kaskTraffic,type KaskContext} from '../services/kask';
 
-export function KaskHelmet({size=24,className}:{size?:number;className?:string}){
- return <svg width={size} height={size} className={className} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-  <path d="M17 4a11 11 0 0 0-11 11v6.3c0 2.5 2 4.7 4.6 5l11.9 1.2c2.2.2 4-1.3 4.3-3.4l.6-4.8-6.8-1.4a2.5 2.5 0 0 1 .5-5h5.5C25.3 7.6 21.7 4 17 4Z" fill="#a52e57" stroke="#f3c7da" strokeWidth="1.4" strokeLinejoin="round"/>
-  <path d="M27 13h-7a2.5 2.5 0 0 0-.5 5l8 1.7.2-2.6a9 9 0 0 0-.7-4.1Z" fill="#75c7ff" stroke="#d6f0ff" strokeWidth="1.15" strokeLinejoin="round"/>
-  <path d="M9 15a8 8 0 0 1 8-8M10 22h3" stroke="#f6b6cb" strokeWidth="1.2" strokeLinecap="round"/>
- </svg>;
-}
 type Line={id:number;role:'user'|'kask';text:string};
 type Recognition={
  lang:string;continuous:boolean;interimResults:boolean;
@@ -133,7 +127,7 @@ export function PilotKask({open,onClose}:{open:boolean;onClose:()=>void}){
   className="fixed inset-0 m-auto max-h-[90dvh] w-[min(95vw,34rem)] overflow-hidden rounded-[1.35rem] border border-[#74628c] bg-[#121b2d] p-0 text-[#edf3ff] shadow-2xl backdrop:bg-black/75">
   <div className="flex max-h-[90dvh] min-h-0 flex-col">
    <header className="flex items-center gap-2.5 border-b border-[#36465e] bg-[#1b2944] p-3">
-    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#b9658b] bg-[#442540]"><KaskHelmet size={30}/></span>
+    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#a4d991] bg-[#224c35]"><RidFrog size={30}/></span>
     <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Rid</h2><p className="text-xs text-[#c5d2e6]">Hava ve güzergâh yardımcısı</p></div>
     <button autoFocus type="button" className={control} aria-label="Rid’i kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
    </header>

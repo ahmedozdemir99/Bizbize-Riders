@@ -1,4 +1,4 @@
-import {PilotKask,KaskHelmet} from './components/PilotKask';
+import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
 import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
 import {PilotCommandLink} from './components/PilotCommandLink';
@@ -538,7 +538,6 @@ export default function Pilot() {
         {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}
         <div className="min-w-0 flex-1"><h1 className="riders-head-title text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="riders-head-subtitle text-xs text-[#c5d2e6]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
         {session&&<div className="riders-head-controls">
-          <button ref={kaskTrigger} type="button" className="riders-kask-shortcut rounded-lg border" title="Rid · Sürüş asistanı" aria-label="Rid sürüş asistanı" aria-haspopup="dialog" aria-expanded={kaskOpen} onClick={()=>setKaskOpen(true)}><KaskHelmet size={19}/></button>
           <button ref={routeTrigger} type="button" className="riders-route-shortcut" title="Güzergâh hava tahmini" aria-label="Güzergâh hava tahmini" aria-expanded={routeOpen} aria-controls={routeOpen?'riders-route-forecast':undefined} onClick={()=>{setPushOpen(false);setRouteOpen(v=>!v);}}><Wind size={19} aria-hidden="true"/></button>
           <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#566987]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#566987]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#566987]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
@@ -559,7 +558,7 @@ export default function Pilot() {
         <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
-        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider}/>}
+        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>setKaskOpen(true)}/>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#303c53] bg-[#101827] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#c5d2e6]">Bildirimler</p>

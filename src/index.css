@@ -478,8 +478,27 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 .riders-pilot-skin .biker-input:is(:focus,:focus-within) {border-color:#7cb9ee;box-shadow:0 0 0 2px #7cb9ee4a;}
 .riders-pilot-skin :is(button,a,input,textarea,select,summary):focus-visible {outline-color:#a5d4ff;}
 
-/* A compact assistant shortcut; no narrow-screen overlap with header controls. */
-@media (max-width:390px) {
- .riders-pilot-header:has(.riders-kask-shortcut) {flex-wrap:wrap;}
- .riders-pilot-header:has(.riders-kask-shortcut)>.riders-head-controls {width:100%;justify-content:flex-end;}
+/* Rid has its own lane between the slogan and the Riders helmet. */
+.riders-garage-body {grid-template-columns:minmax(0,1fr) auto auto;gap:clamp(.3rem,1.8vw,.8rem);}
+.riders-garage-title {font-size:clamp(1.65rem,7.5vw,3.5rem);}
+.riders-garage-logo {width:clamp(3.75rem,17vw,7rem);height:auto;aspect-ratio:1;}
+.riders-rid-button {
+ display:grid;justify-items:center;align-content:center;gap:.1rem;
+ min-height:3.4rem;width:3.125rem;padding:.2rem;border-radius:.85rem;
+ color:#173521;background:linear-gradient(155deg,#edffc7 2%,#c2ef9d 73%,#a5da80);
+ border:1px solid #e3ffc5;font-size:.75rem;font-weight:800;
+ box-shadow:0 3px 8px #18291e80,inset 0 -2px #7aab684d;
+}
+.riders-rid-button:hover,.riders-rid-button[aria-expanded=true] {background:#e6ffbf;}
+.riders-rid-button:active {transform:translateY(1px);}
+.riders-rid-frog {transform-origin:50% 83%;}
+@keyframes riders-rid-hop {
+ 0%,55%,100% {transform:translateY(0) scale(1);}
+ 9% {transform:translateY(0) scale(1.12,.88);}
+ 27% {transform:translateY(-7px) scale(.95,1.05);}
+ 46% {transform:translateY(0) scale(1.08,.94);}
+}
+@media (prefers-reduced-motion:no-preference) {
+ .riders-rid-frog {animation:riders-rid-hop 1.7s ease-in-out 2;}
+ .riders-rid-button:is(:hover,:focus-visible) .riders-rid-frog {animation:riders-rid-hop 900ms ease-in-out 2;}
 }

@@ -4,8 +4,8 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3905';
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
-  for(const width of [320,390]){
-   const page=await b.newPage({viewport:{width,height:794},isMobile:true,hasTouch:true});
+  for(const width of [320,390,393,430,1024]){
+   const page=await b.newPage({viewport:{width,height:794},isMobile:width<500,hasTouch:width<500,reducedMotion:width===320?"reduce":"no-preference"});
    page.setDefaultTimeout(8000);
    await page.addInitScript(support=>{
     localStorage.setItem('riders-pilot-session-v1',JSON.stringify({url:'https://riders.example.invalid',session:{token:'fixture',user:{id:'fixture1',name:'Test Sürücü'}}}));
@@ -41,7 +41,18 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3905';
     return r.fulfill({json:size===1?{hourly}:Array.from({length:size},()=>({hourly}))});
    });
    await page.goto(url);
-   await page.getByRole('button',{name:/Rid sürüş asistanı/i}).click();
+   const garage=page.getByRole('region',{name:'Riders garajı'});
+   const trigger=garage.getByRole('button',{name:/Rid sürüş asistanı/i});
+   assert.equal(await page.locator('.riders-pilot-header').getByRole('button',{name:/Rid sürüş asistanı/i}).count(),0);
+   await trigger.waitFor();
+   const [title,frog,helmet]=await Promise.all([
+    garage.getByRole('heading',{name:'Yol bizim.'}).boundingBox(),trigger.boundingBox(),
+    garage.getByRole('img',{name:'BizBize Riders logo'}).boundingBox(),
+   ]);
+   assert(title&&frog&&helmet&&title.x+title.width<=frog.x&&frog.x+frog.width<=helmet.x,'Rid must occupy the gap between title and helmet');
+   assert(frog.width>=44&&frog.height>=44,'Rid should be easy to tap');
+   assert.equal(await trigger.locator('svg').evaluate(el=>getComputedStyle(el).animationName),width===320?'none':'riders-rid-hop');
+   await trigger.click();
    const box=page.getByRole('dialog',{name:'Rid'});
    const field=box.getByRole('textbox',{name:'Rid’e sor'});
    const ask=async value=>{await field.fill(value);await box.getByRole('button',{name:'Sor',exact:true}).click();};
