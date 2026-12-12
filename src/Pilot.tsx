@@ -21,6 +21,7 @@ import { PilotCallHistory } from './components/PilotCallHistory';
 import { BrandLogo } from './components/BrandLogo';
 import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
 import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
+import {createPilotTurnLookup} from './services/pilotTurn';
 import { isRidersAndroid, ridersAndroid, type AndroidIntent } from './services/androidPush';
 
 const stamp = new Intl.DateTimeFormat('tr-TR', { hour:'2-digit', minute:'2-digit' });
@@ -37,10 +38,6 @@ function errorLabel(error: unknown, fallback: string) {
   }
   if (error instanceof DOMException && error.name === 'NotAllowedError') return 'Mikrofon veya kamera izni verilmedi.';
   return fallback;
-}
-function rtcConfig(): RTCConfiguration {
-  // TURN is a temporary credential fetched from an authorized server when available.
-  return { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
 }
 function buttonText(icon: ReactNode, label: string) { return <>{icon}<span>{label}</span></>; }
 
@@ -124,6 +121,12 @@ export default function Pilot() {
   const [muted,setMuted]=useState(false);
   const [cameraOff,setCameraOff]=useState(false);
   const rtc = useRef<Connected | null>(null);
+  const [turn]=useState(()=>createPilotTurnLookup(targetSession=>api('/turn',targetSession,'POST')));
+  useEffect(()=>{
+    if(session&&(peerId||incoming))turn.prefetch(session);
+  },[session,peerId,incoming?.id,turn]);
+  useEffect(()=>()=>turn.clear(session),[session,turn]);
+
   const peerRef = useRef(peerId); peerRef.current = peerId;
   const seenCall = useRef(new Set<string>());
   const pending = useRef<Intent[]>([]);
@@ -292,15 +295,20 @@ export default function Pilot() {
     const target=invite?otherRider(invite,session.user.id):peerId;
     if(!target)return;
     let live:Connected|undefined;
+    let pendingMedia:MediaStream|undefined;
     busyRef.current=true;setBusy('call');setConnecting(true);setNotice('');setCallStatus('Bağlanıyor…');
     try {
       if(invite && !isLiveInvite(invite))throw new PilotError(409,'expired');
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('No media');
+      // Start optional relay lookup without waiting to prompt for microphone/camera.
+      const config=turn.config(session);
       // The browser applies only supported ideal capture constraints. Local preview stays muted.
-      const local=await navigator.mediaDevices.getUserMedia({audio:{
+      const local=pendingMedia=await navigator.mediaDevices.getUserMedia({audio:{
         echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},channelCount:{ideal:1}
       },video:kind==='video'});
-      const pc=new RTCPeerConnection(rtcConfig());
+      const rtcOptions=await config;
+      if(!mounted.current||(invite&&!isLiveInvite(invite)))throw new PilotError(409,'expired');
+      const pc=new RTCPeerConnection(rtcOptions);
       live={pc,local,candidates:[],signalIds:new Set(),call:invite??null};rtc.current=live;
       const own=live;
       pc.onconnectionstatechange=()=>{
@@ -335,6 +343,7 @@ export default function Pilot() {
       if(rtc.current===live)setActive(live.call);
     }catch(error){
       if(live?.call)void api(callPath(live.call.id),session,'PATCH',{status:invite?'rejected':'ended'}).catch(()=>{});
+      if(!live)pendingMedia?.getTracks().forEach(track=>track.stop());
       clearRtc(live);catchOp(error,'Arama başlatılamadı. Mikrofon iznini ve bağlantıyı kontrol et.');
     }finally{busyRef.current=false;setBusy('');setConnecting(false);}
   }

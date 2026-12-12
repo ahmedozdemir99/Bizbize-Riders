@@ -10,6 +10,7 @@ import {neon} from '@neondatabase/serverless';
 import type {Database} from './db';
 import {createApp} from './http';
 import {cleanOutbox,createNotifier,createProvider} from './push';
+import {createTurnIssuer} from './turn';
 
 type Env={
   DATABASE_URL:string;
@@ -19,6 +20,9 @@ type Env={
   VAPID_PUBLIC_KEY?:string;
   VAPID_PRIVATE_KEY?:string;
   VAPID_SUBJECT?:string;
+  RIDERS_TURN_ENABLED?:string;
+  TURN_KEY_ID?:string;
+  TURN_KEY_API_TOKEN?:string;
 };
 type Context={waitUntil(promise:Promise<unknown>):void};
 let state:{envKey:string;app:ReturnType<typeof createApp>;db:Database;notifier:ReturnType<typeof createNotifier>}|undefined;
@@ -26,7 +30,7 @@ function setup(env:Env) {
   if(!env.DATABASE_URL)throw new Error('database_not_configured');
   // Strings are retained only in the Worker environment; never log or return them.
   const envKey=[env.DATABASE_URL,env.RIDERS_INVITE_SIGNING_KEY,env.APP_ORIGINS,env.FCM_SERVICE_ACCOUNT_JSON,env.VAPID_PUBLIC_KEY,
-    env.VAPID_PRIVATE_KEY,env.VAPID_SUBJECT].join('\n');
+    env.VAPID_PRIVATE_KEY,env.VAPID_SUBJECT,env.RIDERS_TURN_ENABLED,env.TURN_KEY_ID,env.TURN_KEY_API_TOKEN].join('\n');
   if(state?.envKey===envKey)return state;
   const origins=(env.APP_ORIGINS||'').split(',').map(v=>v.trim()).filter(v=>{
     try{const u=new URL(v);return u.protocol==='https:'&&u.origin===v;}catch{return false;}
@@ -34,7 +38,7 @@ function setup(env:Env) {
   const sql=neon(env.DATABASE_URL);
   const db:Database={query:async(text,params=[])=>await sql.query(text,params,{fetchOptions:{signal:AbortSignal.timeout(9000)}})};
   const notifier=createNotifier(db,createProvider(env));
-  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier);
+  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier,createTurnIssuer(env));
   return state={envKey,app,db,notifier};
 }
 // Each fixed migration belongs only to this isolated Riders database.

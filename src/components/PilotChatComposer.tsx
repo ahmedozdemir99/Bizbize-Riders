@@ -1,8 +1,10 @@
 import type {LiveLocationMinutes} from '../../shared/liveLocationDurations';
 import {useEffect,useId,useRef,useState,type FormEvent,type ReactNode} from 'react';
-import {ArrowLeft,Camera,FileText,Image,MapPin,Mic,Plus,Radio,Send,Smile,X} from 'lucide-react';
+import {ArrowLeft,Camera,FileText,Image,MapPin,Mic,Plus,Radio,Route,Send,Smile,X} from 'lucide-react';
 import {PilotLiveLocation,type LiveGrant,type LivePoint,type PilotLiveLocationHandle} from './PilotLiveLocation';
 import {PilotMediaComposer,pilotVoiceAvailable,type PilotMediaHandle,type PilotMediaPicker} from './PilotMediaComposer';
+
+import {PilotRideQuickMessages} from './PilotRideQuickMessages';
 
 type Props={
   draft:string;onDraft:(value:string)=>void;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;
@@ -32,7 +34,7 @@ function Tile({name,icon,colors,disabled=false,onClick}:{name:string;icon:ReactN
 
 export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,locating,onStaticLocation,
   maxBytes,accept,onFile,onLiveStart,onLiveUpdate,onLiveStop}:Props) {
-  const [sheet,setSheet]=useState<'attachments'|'emoji'|null>(null);
+  const [sheet,setSheet]=useState<'attachments'|'emoji'|'quick'|null>(null);
   const [mediaActive,setMediaActive]=useState(false);
   const [liveActive,setLiveActive]=useState(false);
   const sheetId=useId(),titleId=useId();
@@ -98,22 +100,22 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
         onClick={()=>{closeSheet();media.current?.startVoice();}}><Mic size={19} aria-hidden="true"/></button>}
     </form>
     <dialog ref={dialog} id={sheetId} aria-labelledby={titleId}
-      onCancel={event=>{event.preventDefault();sheet==='emoji'?setSheet('attachments'):closeSheet();}}
+      onCancel={event=>{event.preventDefault();sheet==='emoji'||sheet==='quick'?setSheet('attachments'):closeSheet();}}
       onClick={event=>{if(event.target===event.currentTarget)closeSheet();}}
       className="fixed inset-x-0 top-auto bottom-0 m-auto mb-0 max-h-[74dvh] w-full max-w-[30rem] overflow-auto rounded-t-[1.5rem] border border-[#36465e] bg-[#17243a] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/65">
       <div className="px-3 pt-2 sm:px-5" style={{paddingBottom:'max(16px, env(safe-area-inset-bottom, 0px))'}}>
         <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#657894]" aria-hidden="true"/>
         <header className="mb-1.5 flex items-center gap-2 px-1">
-          {sheet==='emoji'&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
+          {(sheet==='emoji'||sheet==='quick')&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
             onClick={()=>setSheet('attachments')}><ArrowLeft size={19} aria-hidden="true"/></button>}
-          <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold">{sheet==='emoji'?'Emoji':'Paylaşım seçenekleri'}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold">{sheet==='emoji'?'Emoji':sheet==='quick'?'Hazır mesajlar':'Paylaşım seçenekleri'}</h2>
           <button type="button" aria-label="Paylaşım seçeneklerini kapat" autoFocus className={rowButton+' text-[#e1ebf8]'}
             onClick={closeSheet}><X size={20} aria-hidden="true"/></button>
         </header>
         {sheet==='emoji'?<div className="grid grid-cols-5 gap-1 rounded-xl border border-[#36465e] p-2">
           {emojiOptions.map(([value,name])=><button key={value} type="button" aria-label={name+' emojisini ekle'}
             onClick={()=>insertEmoji(value)} disabled={draft.length>3999} className={'min-h-11 min-w-0 rounded-lg text-xl hover:bg-white/5 disabled:opacity-45 '+tileOutline}>{value}</button>)}
-        </div>:<div className="grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-6 sm:gap-x-1">
+        </div>:sheet==='quick'?<PilotRideQuickMessages draft={draft} disabled={locked} onChoose={next=>{onDraft(next);closeSheet();textField.current?.focus();}}/>:<div className="grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-4 sm:gap-x-1">
           <Tile name="Galeri" icon={<Image size={20}/>} colors="bg-violet-900/70 text-violet-100" disabled={mediaActive||locked} onClick={()=>pick('gallery')}/>
           <Tile name="Kamera" icon={<Camera size={20}/>} colors="bg-fuchsia-900/70 text-fuchsia-100" disabled={mediaActive||locked} onClick={()=>pick('camera')}/>
           <Tile name="Belge" icon={<FileText size={20}/>} colors="bg-blue-900/70 text-blue-100" disabled={mediaActive||locked} onClick={()=>pick('document')}/>
@@ -121,6 +123,7 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
             onClick={()=>{closeSheet();onStaticLocation();}}/>
           <Tile name="Canlı konum" icon={<Radio size={20}/>} colors="bg-teal-900/75 text-teal-100" disabled={liveActive||locked}
             onClick={()=>{closeSheet();live.current?.openConsent();}}/>
+          <Tile name="Hazır mesaj" icon={<Route size={20}/>} colors="bg-[#324668] text-[#e6f0ff]" onClick={()=>setSheet('quick')}/>
           <Tile name="Emoji" icon={<Smile size={20}/>} colors="bg-[#4d426a] text-[#f1e7ff]" onClick={()=>setSheet('emoji')}/>
         </div>}
       </div>

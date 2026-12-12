@@ -1,7 +1,9 @@
 import {PilotRideMeetup} from './PilotRideMeetup';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowLeft,Plus,Send,Users,X} from 'lucide-react';
+import {ArrowLeft,Plus,Route,Send,Users,X} from 'lucide-react';
 import {api,PilotError,type Rider,type Session} from '../services/pilot';
+
+import {PilotRideQuickMessages} from './PilotRideQuickMessages';
 
 type Group={id:string;name:string;owner:boolean;memberCount:number};
 type Member={id:string;name:string;owner:boolean};
@@ -19,6 +21,8 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const mutationRef=useRef(0);
   const activeRef=useRef('');
   const bottom=useRef<HTMLDivElement>(null);
+  const quickMessages=useRef<HTMLDetailsElement>(null);
+  const groupMessageField=useRef<HTMLInputElement>(null);
   const [groups,setGroups]=useState<Group[]>([]);
   const [listManage,setListManage]=useState(false);
   const [chosen,setChosen]=useState<string[]>([]);
@@ -264,8 +268,17 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
           </article>)}<div ref={bottom}/>
         </div>
+        <details key={group.id} ref={quickMessages} className="rounded-lg border border-[#36465e] px-2">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#c5d2e6] [&::-webkit-details-marker]:hidden">
+            <Route size={16} className="text-[#a5d4ff]" aria-hidden="true"/> Hazır mesajlar
+          </summary>
+          <div className="pb-2"><PilotRideQuickMessages draft={draft} disabled={busy} onChoose={next=>{
+            setDraft(next);if(quickMessages.current)quickMessages.current.open=false;
+            groupMessageField.current?.focus();
+          }}/></div>
+        </details>
         <form onSubmit={send} className="flex gap-2">
-          <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Korteje mesaj yaz…" aria-label="Kortej mesajı" maxLength={4000} className="biker-input min-w-0 flex-1 rounded-lg p-2 text-base"/>
+          <input ref={groupMessageField} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Korteje mesaj yaz…" aria-label="Kortej mesajı" maxLength={4000} className="biker-input min-w-0 flex-1 rounded-lg p-2 text-base"/>
           <button type="submit" disabled={busy||!draft.trim()} aria-label="Kortej mesajını gönder" className="rounded-lg bg-[#a52e57] p-3 disabled:opacity-50"><Send size={18}/></button>
         </form>
       </>:<>

@@ -7,6 +7,7 @@ import type { Database, Row } from './db';
 import * as dbCalls from './db';
 import type { Notifier } from './push';
 import {verifyInvite} from './invites';
+import {noTurnCredentials,type TurnIssuer} from './turn';
 
 export type Settings={inviteSigningKey:string;origins:string[]};
 const encoder=new TextEncoder();
@@ -55,7 +56,7 @@ function ice(value:unknown) {
   if(value.usernameFragment!=null && (typeof value.usernameFragment!=='string'||value.usernameFragment.length>256))throw new InputError(400,'invalid_candidate');
   return {candidate:value.candidate,sdpMid:value.sdpMid??null,sdpMLineIndex:value.sdpMLineIndex??null,usernameFragment:value.usernameFragment??null};
 }
-export function createApp(db:Database, settings:Settings, notifier:Notifier) {
+export function createApp(db:Database, settings:Settings, notifier:Notifier, turn:TurnIssuer|null=null) {
   const allow=new Set([nativeOrigin,...settings.origins]);
   return async (req:Request,ctx:Context):Promise<Response>=>{
     const origin=req.headers.get('origin');
@@ -69,6 +70,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
     try {
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
+        if(url.searchParams.get('feature')==='call-reliability')return send({ok:true,codeReady:true,turnConfigured:!!turn});
         return send({ok:true});
       }
       if(path==='/v1/push'&&method==='GET')return send(notifier.status);
@@ -93,6 +95,14 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
       const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
+      if(path==='/v1/turn'&&method==='POST'){
+        // Optional relay access is limited even for authenticated participants.
+        if(!turn||user.smoke_group)return send(noTurnCredentials());
+        if(!await dbCalls.rateLimit(db,'turn:'+uid,4)||!await dbCalls.rateLimit(db,'turn:global',40))
+          return send({error:'rate_limited'},429);
+        return send(await turn());
+      }
+
       if(path.startsWith('/v1/ride-groups')){
         const result=await groupRequest(db,uid,path,method,()=>readBody(req,16384));
         return result?send(result[1],result[0]):send({error:'not_found'},404);
