@@ -1,0 +1,335 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, Bell, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2 } from 'lucide-react';
+import { BrandLogo } from './components/BrandLogo';
+import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
+import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
+import { isRidersAndroid, ridersAndroid, type AndroidIntent } from './services/androidPush';
+
+const stamp = new Intl.DateTimeFormat('tr-TR', { hour:'2-digit', minute:'2-digit' });
+type Connected = { pc: RTCPeerConnection; local: MediaStream; candidates: RTCIceCandidateInit[]; signalIds: Set<string>; call: Call | null; connectedAt?: number; };
+type Intent = AndroidIntent;
+
+function errorLabel(error: unknown, fallback: string) {
+  if (error instanceof PilotError) {
+    if (error.status === 401 || error.status === 403) return 'Davet kodu veya oturum doğrulanamadı.';
+    if (error.status === 429) return 'Çok fazla işlem yapıldı. Biraz bekleyip tekrar dene.';
+    if (error.status === 409) return 'Bu işlem artık geçerli değil. Tekrar dene.';
+    return fallback;
+  }
+  if (error instanceof DOMException && error.name === 'NotAllowedError') return 'Mikrofon veya kamera izni verilmedi.';
+  return fallback;
+}
+function rtcConfig(): RTCConfiguration {
+  // TURN is a temporary credential fetched from an authorized server when available.
+  return { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+}
+function buttonText(icon: ReactNode, label: string) { return <>{icon}<span>{label}</span></>; }
+
+export default function Pilot() {
+  const [session,setSession] = useState(readPilotSession);
+  const [peers,setPeers] = useState<Rider[]>([]);
+  const [peerId,setPeerId] = useState('');
+  const [messages,setMessages] = useState<Message[]>([]);
+  const [draft,setDraft] = useState('');
+  const [userName,setUserName] = useState('');
+  const [accessCode,setAccessCode] = useState('');
+  const [busy,setBusy] = useState('');
+  const [notice,setNotice] = useState('');
+  const [online,setOnline] = useState<boolean | null>(null);
+  const [pushOpen,setPushOpen] = useState(false);
+  const [incoming,setIncoming] = useState<Call | null>(null);
+  const [active,setActive] = useState<Call | null>(null);
+  const [connecting,setConnecting] = useState(false);
+  const [media,setMedia] = useState<{local?:MediaStream;remote?:MediaStream}>({});
+  const [callStatus,setCallStatus] = useState('');
+  const rtc = useRef<Connected | null>(null);
+  const peerRef = useRef(peerId); peerRef.current = peerId;
+  const seenCall = useRef(new Set<string>());
+  const pending = useRef<Intent[]>([]);
+  const peer = peers.find(rider => rider.id === peerId);
+  const busyRef = useRef(false);
+  const mounted = useRef(true);
+  const remoteMedia = useRef<HTMLVideoElement>(null);
+  const localMedia = useRef<HTMLVideoElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  function clearRtc(expected?: Connected) {
+    if (expected && rtc.current !== expected) return;
+    const live = rtc.current;
+    rtc.current = null;
+    live?.pc.close();
+    live?.local.getTracks().forEach(track=>track.stop());
+    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false); }
+  }
+
+  useEffect(() => {
+    mounted.current=true;
+    return () => { mounted.current=false; clearRtc(); };
+  },[]);
+  useEffect(()=>{ if(localMedia.current)localMedia.current.srcObject=media.local??null; },[media.local]);
+  useEffect(()=>{ if(remoteMedia.current){remoteMedia.current.srcObject=media.remote??null; void remoteMedia.current.play().catch(()=>{});} },[media.remote,media.local]);
+  useEffect(()=>{ bottom.current?.scrollIntoView({block:'nearest'}); },[messages.length,peerId]);
+
+  async function authSubmit(event: FormEvent) {
+    event.preventDefault();
+    if(busyRef.current)return;
+    setNotice('');busyRef.current=true;setBusy('auth');
+    try {
+      const result=await api<Session>('/session',null,'POST',{name:userName.trim(),accessCode:accessCode.trim()});
+      if(typeof result.token!=='string'||typeof result.user?.id!=='string')throw new Error('Session invalid');
+      writePilotSession(result);setSession(result);setAccessCode('');
+    } catch(error){ setNotice(errorLabel(error,'Giriş yapılamadı. İnternet bağlantını kontrol et.')); }
+    finally{busyRef.current=false;setBusy('');}
+  }
+
+  async function conversation(id: string) {
+    if(!session)return;
+    const result=await api<{messages:Message[]}>('/messages'+peerQuery(id),session);
+    if(peerRef.current===id) setMessages(result.messages);
+  }
+  async function send(event:FormEvent) {
+    event.preventDefault();
+    const text=draft.trim(), target=peerId;
+    if(!session||!target||!text||busyRef.current)return;
+    setNotice('');busyRef.current=true;setBusy('send');
+    try {
+      const {message}=await api<{message:Message}>('/messages',session,'POST',{peerId:target,text});
+      if(peerRef.current===target){setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);setDraft('');}
+    }catch(error){setNotice(errorLabel(error,'Mesaj gönderilemedi. Yazdığın metin korunuyor.'));}
+    finally{busyRef.current=false;setBusy('');}
+  }
+
+  function catchOp(error:unknown,fallback:string) { setNotice(errorLabel(error,fallback)); }
+  async function pushAction(action:'enable'|'disable'|'test') {
+    if(!session||busyRef.current)return;
+    setNotice('');busyRef.current=true;setBusy('push');
+    try {
+      if(action==='enable'){await enablePilotPush(session);setNotice('Bildirimler bu telefonda açıldı.');}
+      else if(action==='disable'){await disablePilotPush(session);setNotice('Bildirimler bu telefonda kapandı.');}
+      else {const result=await testPilotPush(session);setNotice(result.accepted?'Deneme gönderildi. Bu telefona ulaştığını kontrol et.':'Deneme bildirimi gönderilemedi.');}
+    }catch(error){setNotice(error instanceof Error && !(error instanceof PilotError) ? error.message : 'Bildirim işlemi tamamlanamadı.');}
+    finally{busyRef.current=false;setBusy('');}
+  }
+
+  async function callPeer(kind:Call['kind'],invite?:Call) {
+    if(!session || rtc.current || busyRef.current)return;
+    const target=invite?otherRider(invite,session.user.id):peerId;
+    if(!target)return;
+    let live:Connected|undefined;
+    busyRef.current=true;setBusy('call');setConnecting(true);setNotice('');setCallStatus('Bağlanıyor…');
+    try {
+      if(invite && !isLiveInvite(invite))throw new PilotError(409,'expired');
+      if(!navigator.mediaDevices?.getUserMedia)throw new Error('No media');
+      const local=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'});
+      const pc=new RTCPeerConnection(rtcConfig());
+      live={pc,local,candidates:[],signalIds:new Set(),call:invite??null};rtc.current=live;
+      const own=live;
+      pc.onconnectionstatechange=()=>{
+        if(rtc.current!==own)return;
+        if(pc.connectionState==='connected')setCallStatus('Görüşme sürüyor');
+        else if(pc.connectionState==='failed') {setNotice('Ses bağlantısı kurulamadı. Farklı bir ağla tekrar dene.');void hangUp();}
+        else if(pc.connectionState==='disconnected')setCallStatus('Bağlantı yeniden kuruluyor…');
+      };
+      pc.ontrack=event=>{ if(rtc.current===own)setMedia(prior=>({...prior,remote:event.streams[0]??new MediaStream([event.track])})); };
+      pc.onicecandidate=event=>{
+        if(!event.candidate||rtc.current!==own)return;
+        const candidate=event.candidate.toJSON();
+        if(!own.call){own.candidates.push(candidate);return;}
+        void api(callPath(own.call.id)+'/signals',session,'POST',{candidate}).catch(()=>{});
+      };
+      for(const track of local.getTracks())pc.addTrack(track,local);
+      setMedia({local});
+      if(invite) {
+        setIncoming(null);
+        await pc.setRemoteDescription(invite.offer);
+        await pc.setLocalDescription(await pc.createAnswer());
+        const result=await api<{call:Call}>(callPath(invite.id),session,'PATCH',{status:'connected',answer:pc.localDescription?.toJSON()});
+        live.call=result.call;
+        if(isRidersAndroid())void ridersAndroid.dismiss({callId:invite.id}).catch(()=>{});
+      } else {
+        await pc.setLocalDescription(await pc.createOffer());
+        const result=await api<{call:Call}>('/calls',session,'POST',{peerId:target,kind,offer:pc.localDescription?.toJSON()});
+        live.call=result.call;setCallStatus('Aranıyor…');
+        for(const candidate of live.candidates)void api(callPath(result.call.id)+'/signals',session,'POST',{candidate}).catch(()=>{});
+        live.candidates=[];
+      }
+      if(rtc.current===live)setActive(live.call);
+    }catch(error){
+      if(live?.call)void api(callPath(live.call.id),session,'PATCH',{status:invite?'rejected':'ended'}).catch(()=>{});
+      clearRtc(live);catchOp(error,'Arama başlatılamadı. Mikrofon iznini ve bağlantıyı kontrol et.');
+    }finally{busyRef.current=false;setBusy('');setConnecting(false);}
+  }
+
+  async function hangUp() {
+    if(!session)return;
+    const call=rtc.current?.call;
+    clearRtc();
+    if(call) {
+      if(isRidersAndroid())void ridersAndroid.dismiss({callId:call.id}).catch(()=>{});
+      try{await api(callPath(call.id),session,'PATCH',{status:'ended'});}
+      catch(error){catchOp(error,'Arama bu telefonda kapandı. Sunucuya ulaşılamadı.');}
+    }
+  }
+  async function reject(call:Call) {
+    if(!session)return;
+    seenCall.current.add(call.id);setIncoming(null);
+    if(isRidersAndroid())void ridersAndroid.dismiss({callId:call.id}).catch(()=>{});
+    try{await api(callPath(call.id),session,'PATCH',{status:'rejected'});}
+    catch(error){catchOp(error,'Arama reddedilemedi.');}
+  }
+
+  async function signOut() {
+    if(!session || busyRef.current)return;
+    busyRef.current=true;setBusy('logout');
+    await hangUp();
+    await disablePilotPush(session).catch(()=>{});
+    await api('/session',session,'DELETE').catch(()=>{});
+    writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setPeerId('');setMessages([]);setDraft('');setNotice('');setPushOpen(false);pending.current=[];
+    busyRef.current=false;setBusy('');
+  }
+
+  useEffect(()=>{
+    if(!session)return;
+    let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;
+    let refreshing=false, nextPeers=0;
+    async function refresh() {
+      if(stopped||refreshing)return;
+      refreshing=true;
+      try {
+        if(document.hidden && !rtc.current)return;
+        const me=session!;
+        const target=peerRef.current;
+        if(Date.now()>=nextPeers){
+          const listed=await api<{peers:Rider[]}>('/peers',me);
+          if(stopped)return;
+          setPeers(listed.peers);nextPeers=Date.now()+8_000;
+          const notifications=pending.current;
+          for(let i=notifications.length-1;i>=0;i--){
+            const notification=notifications[i];
+            if(!notification.chatId)continue;
+            const rider=listed.peers.find(r=>`dm_${[r.id,me.user.id].sort().join('_')}`===notification.chatId);
+            if(rider){setPeerId(rider.id);setMessages([]);}
+            notifications.splice(i,1);
+          }
+        }
+        const response=await api<{calls:Call[]}>('/calls',me);
+        if(stopped)return;
+        setOnline(true);
+        const invites=response.calls.filter(call=>call.calleeId===me.user.id && isLiveInvite(call) && !seenCall.current.has(call.id));
+        const rest:Intent[]=[];
+        for(const intent of pending.current) {
+          if(!intent.callId){if(intent.chatId)rest.push(intent);continue;}
+          const invite=invites.find(call=>call.id===intent.callId);
+          if(!invite)continue;
+          if(intent.action==='reject') void reject(invite);
+          else if(intent.action==='accept')void callPeer(invite.kind,invite);
+          else setIncoming(invite);
+        }
+        pending.current=rest;
+        setIncoming(prior=> rtc.current||busyRef.current?null : prior&&invites.some(c=>c.id===prior.id)?prior:invites.find(c=>!seenCall.current.has(c.id))??null);
+        const own=rtc.current;
+        if(own?.call){
+          const found=response.calls.find(c=>c.id===own.call?.id);
+          if(found){
+            if(!['ringing','connected'].includes(found.status)||(found.status==='ringing'&&!isLiveInvite(found))){
+              clearRtc(own);setNotice(found.status==='rejected'?'Arama reddedildi.':'Arama sona erdi.');
+            }else{
+              own.call=found;setActive(found);
+              if(found.status==='connected'){
+                if(own.pc.connectionState==='connected')own.connectedAt=undefined;
+                else own.connectedAt??=Date.now();
+                if(own.connectedAt!==undefined && Date.now()-own.connectedAt>22_000){
+                  void hangUp();setNotice('Ses bağlantısı kurulamadı. Farklı bir ağla tekrar dene.');return;
+                }
+              }
+              if(found.answer&&found.callerId===me.user.id&&!own.pc.remoteDescription){
+                await own.pc.setRemoteDescription(found.answer);setCallStatus('Bağlanıyor…');
+              }
+              if(own.pc.remoteDescription){
+                const {signals}=await api<{signals:Signal[]}>(callPath(found.id)+'/signals',me);
+                for(const signal of signals)if(signal.senderId!==me.user.id&&!own.signalIds.has(signal.id)&&rtc.current===own){
+                  own.signalIds.add(signal.id);await own.pc.addIceCandidate(signal.candidate).catch(()=>{});
+                }
+              }
+            }
+          }
+        }
+        if(target && !stopped) await conversation(target);
+      }catch(error){if(!stopped){setOnline(false);if(error instanceof PilotError && error.status===401)setNotice('Oturum süresi doldu. Çıkış yapıp yeniden gir.');}}
+      finally {
+        refreshing=false;
+        if(!stopped)timer=setTimeout(refresh,document.hidden&&!rtc.current?6500:rtc.current?850:peerRef.current?1700:2600);
+      }
+    }
+    const wake=()=>{clearTimeout(timer);void refresh();};
+    const collect=(intent:Intent)=>{if(intent.callId||intent.chatId){pending.current.push(intent);nextPeers=0;wake();}};
+    const url = new URL(window.location.href);
+    if(url.searchParams.has('call')||url.searchParams.has('chat')){
+      collect({ callId:url.searchParams.get('call')||undefined,chatId:url.searchParams.get('chat')||undefined,action:url.searchParams.get('action')==='reject'?'reject':'open' });
+      for(const key of ['call','chat','action','groupCall'])url.searchParams.delete(key);
+      history.replaceState(null,'',url);
+    }
+    const onSW=(event:MessageEvent)=>{if(event.data?.type==='NOTIFICATION_INTENT')collect(event.data);};
+    const onNative=(intent:Intent)=>{if(intent.callId||intent.chatId)collect(intent);else void ridersAndroid.pending().then(collect).catch(()=>{});};
+    navigator.serviceWorker?.addEventListener('message',onSW);
+    document.addEventListener('visibilitychange',wake);
+    const native=isRidersAndroid()?ridersAndroid.addListener('intent',onNative).catch(()=>null):null;
+    if(native)void ridersAndroid.pending().then(collect).catch(()=>{});
+    wake();
+    return()=>{stopped=true;clearTimeout(timer);navigator.serviceWorker?.removeEventListener('message',onSW);document.removeEventListener('visibilitychange',wake);void native?.then(listener=>listener?.remove());};
+  },[session]);
+
+  useEffect(()=>{
+    if(!session||!peerId)return;
+    conversation(peerId).catch(()=>{});
+  },[peerId,session]);
+
+  const select=(id:string)=>{setMessages([]);setDraft('');setPeerId(id);setNotice('');};
+  const showPanel=connecting||active||incoming;
+  const showingCall=active??incoming;
+  const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
+  return <main className="carbon-bg min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6">
+      <header className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 shadow-lg">
+        <BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl leading-tight tracking-wide">BizBize Riders</h1><p className="text-xs text-zinc-400">{session ? 'Özel birebir iletişim' : 'Özel sürücü alanı'}</p></div>
+        {session&&<><button type="button" aria-label="Bildirimler" className="p-2 rounded-lg border border-zinc-700" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Bell size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-zinc-700" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
+      </header>
+      {notice&&<p className="mx-1 mt-3 rounded-xl border border-orange-900 bg-zinc-950 p-3 text-sm text-orange-100" role="status">{notice}</p>}
+      {!session?<form className="my-12 space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
+        <h2 className="text-2xl">Sürüşe katıl</h2><p className="text-sm text-zinc-400">Adını ve sana verilen özel davet kodunu yaz.</p>
+        <label className="block text-sm">Adın<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" required maxLength={40} autoComplete="nickname" value={userName} onChange={e=>setUserName(e.target.value)}/></label>
+        <label className="block text-sm">Davet kodu<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" value={accessCode} onChange={e=>setAccessCode(e.target.value)}/></label>
+        <button className="biker-btn w-full rounded-xl bg-orange-700 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy}> {busy==='auth'?'Bağlanıyor…':'Katıl'}</button>
+      </form>:<>
+        <div className="flex items-center justify-between px-2 py-3 text-xs text-zinc-400"><span className="truncate">{session.user.name}</span><span>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı kesildi'}</span></div>
+        {pushOpen&&<section aria-label="Bildirim ayarları" className="mb-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          {!isDesktopWeb()&&!isInstalled()&&<p className="mb-3 text-sm text-zinc-300">iPhone: Safari’de Paylaş → Ana Ekrana Ekle. Uygulamayı simgesinden aç.</p>}
+          <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-orange-700 px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
+          {isRidersAndroid()&&<button className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
+        </section>}
+        {showPanel&&<section className="mb-3 rounded-2xl border border-orange-800 bg-zinc-950 p-4" aria-label="Arama">
+          <h2 className="text-lg">{callPeerName||'Sürücü'} <span className="text-zinc-400">{incoming&&!active&&!connecting?'arıyor':callStatus}</span></h2>
+          {media.local&&<div className={showingCall?.kind==='video'?'my-2 grid grid-cols-2 overflow-hidden rounded-lg bg-black':'h-0 overflow-hidden'}><video ref={remoteMedia} autoPlay playsInline aria-label="Karşı taraf"/><video ref={localMedia} autoPlay muted playsInline aria-label="Kameran"/></div>}
+          <div className="mt-3 flex flex-wrap gap-2">
+          {incoming&&!connecting&&!active?<><button className="flex items-center gap-2 rounded-lg bg-green-800 px-4 py-2" onClick={()=>void callPeer(incoming.kind,incoming)}>{buttonText(<Phone size={17}/>,'Cevapla')}</button><button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" onClick={()=>void reject(incoming)}>{buttonText(<PhoneOff size={17}/>,'Reddet')}</button></>:<>
+          <button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" disabled={connecting} onClick={()=>void hangUp()}>{buttonText(<PhoneOff size={17}/>,'Aramayı kapat')}</button>
+          {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
+          </>}
+          </div>
+        </section>}
+        {!peer?<section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
+          {peers.length===0?<p className="text-sm text-zinc-400">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{peers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-left font-semibold break-words hover:border-orange-800" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
+        </section>:<section className="flex max-h-[75dvh] min-h-[52dvh] flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
+          <div className="flex min-w-0 items-center gap-2 border-b border-zinc-800 px-3 py-2"><button className="rounded-lg border border-zinc-700 p-2" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={18}/></button><h2 className="flex-1 truncate text-lg">{peer.name}</h2><button className="rounded-lg border border-zinc-700 p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={18}/></button><button className="rounded-lg border border-zinc-700 p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={18}/></button></div>
+          <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları">
+            {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-zinc-400">Sohbeti bir mesajla başlat.</p>}
+            {messages.map(message=><div key={message.id} className={`flex ${message.senderId===session.user.id?'justify-end':'justify-start'}`}><article className={`max-w-[84%] rounded-xl p-3 ${message.senderId===session.user.id?'bg-orange-950':'bg-zinc-900'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.text}</p><time className="mt-1 block text-right text-[11px] text-zinc-400">{Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}</time></article></div>)}
+            <div ref={bottom}/>
+          </div>
+          <form className="flex items-center gap-2 border-t border-zinc-800 p-2" onSubmit={send}><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-orange-700 p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
+        </section>}
+      </>}
+    </div>
+  </main>;
+}

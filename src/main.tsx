@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react';
 import {getDeviceId} from './services/supabase';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import Pilot from './Pilot';
+import {PILOT_URL} from './services/pilot';
 import './index.css';
 
 if ('serviceWorker' in navigator) {
@@ -21,4 +23,4 @@ function IdentityRoot(){
   },[]);
   return <App key={id}/>;
 }
-createRoot(document.getElementById('root')!).render(<IdentityRoot/>);
+createRoot(document.getElementById('root')!).render(PILOT_URL ? <Pilot/> : <IdentityRoot/>);

@@ -1,0 +1,110 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+
+const base=process.env.PILOT_TEST_URL || 'http://127.0.0.1:3000';
+const real=process.env.PILOT_WORKER_TEST==='1';
+const invite='pilot-test-code-ONLY-gravel-wind';
+const routePattern='https://riders.example.invalid/v1/**';
+const people=new Map(), messages=[], calls=[], signals=new Map();
+
+async function serve(route) {
+ const request=route.request(),url=new URL(request.url()),method=request.method(),origin=new URL(base).origin;
+ const reply=(status,body)=>route.fulfill({status,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'authorization,content-type'},...(body?{json:body}:{})});
+ if(method==='OPTIONS')return reply(204);
+ const body=request.postDataJSON()||{};
+ const user=people.get((request.headers().authorization||'').slice(7));
+ const path=url.pathname.replace(/^\/v1/,'');
+ if(path==='/session'&&method==='POST'){
+  if(body.accessCode!==invite)return reply(403,{error:'access_denied'});
+  const token=randomUUID(),rider={id:randomUUID(),name:body.name};people.set(token,rider);return reply(201,{token,user:rider});
+ }
+ if(!user)return reply(401,{error:'invalid_session'});
+ if(path==='/session'&&method==='DELETE'){people.delete(request.headers().authorization.slice(7));return reply(200,{ok:true});}
+ if(path==='/peers')return reply(200,{peers:[...people.values()].filter(p=>p.id!==user.id)});
+ if(path==='/messages'&&method==='POST'){
+  const message={id:randomUUID(),senderId:user.id,recipientId:body.peerId,text:body.text,createdAt:new Date().toISOString()};messages.push(message);return reply(201,{message});
+ }
+ if(path==='/messages'){
+  const pair=[user.id,url.searchParams.get('peerId')];return reply(200,{messages:messages.filter(x=>pair.includes(x.senderId)&&pair.includes(x.recipientId))});
+ }
+ if(path==='/calls'&&method==='POST'){
+  const call={id:'call_'+randomUUID(),callerId:user.id,calleeId:body.peerId,kind:body.kind,status:'ringing',offer:body.offer,createdAt:new Date().toISOString()};
+  calls.push(call);signals.set(call.id,[]);return reply(201,{call});
+ }
+ if(path==='/calls')return reply(200,{calls:calls.filter(x=>[x.callerId,x.calleeId].includes(user.id))});
+ const call=calls.find(x=>path==='/calls/'+x.id||path==='/calls/'+x.id+'/signals');
+ if(call&&[call.callerId,call.calleeId].includes(user.id)){
+  if(path.endsWith('/signals')){
+   if(method==='POST')signals.get(call.id).push({id:randomUUID(),senderId:user.id,candidate:body.candidate});
+   return reply(200,{signals:signals.get(call.id)});
+  }
+  if(method==='PATCH'){call.status=body.status;call.answer=body.answer||call.answer;return reply(200,{call});}
+ }
+ return reply(404,{error:'not_found'});
+}
+
+async function launchWorkerFixture(){
+ const {PGlite}=await import('@electric-sql/pglite');
+ const {createApp}=await import('../worker/src/http.ts');
+ const {createNotifier}=await import('../worker/src/push.ts');
+ const fs=require('node:fs');
+ const file=require('node:path').resolve(__dirname,'../worker/schema.sql');
+ const db=new PGlite();
+ await db.exec(fs.readFileSync(file,'utf8'));
+ const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
+ const fakeProvider={status:{androidReady:true,publicKey:'test-key'},send:async()=>201};
+ const handler=createApp(database,{accessCode:invite,origins:[new URL(base).origin]},createNotifier(database,fakeProvider));
+ const pendingTasks=[];
+ const ctx={waitUntil(task){pendingTasks.push(task);}};
+ const handle=async route=>{
+  const request=route.request();
+  const response=await handler(new Request(request.url(),{method:request.method(),headers:request.headers(),...(request.postData()?{body:request.postData()}:{})}),ctx);
+  return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:response.status===204?undefined:await response.text()});
+ };
+ return {handle, call:async()=> (await database.query('select status,offer,answer from riders.calls order by created_at'))[0],
+  close:async()=>{await Promise.allSettled(pendingTasks);await db.close();}};
+}
+
+(async()=>{
+ const worker=real?await launchWorkerFixture():null;
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,
+  args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+ try{
+  const contexts=await Promise.all([390,430].map(width=>browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true})));
+  const pages=await Promise.all(contexts.map(async context=>{await context.route(routePattern,worker?.handle||serve);return context.newPage();}));
+  const errors=[];for(const page of pages)page.on('pageerror',error=>errors.push(error.message));
+  const [a,b]=pages;
+  await Promise.all(pages.map((p,i)=>p.goto(base).then(async()=>{
+   await p.getByLabel('Adın').fill(i?'Deniz':'Ahmet');
+   await p.getByLabel('Davet kodu').fill(invite);
+   await p.getByRole('button',{name:'Katıl'}).click();
+  })));
+  await a.getByRole('button',{name:'Deniz'}).click();
+  await b.getByRole('button',{name:'Ahmet'}).click();
+  await a.getByRole('textbox',{name:'Mesaj'}).fill('Selam Riders!');
+  await a.getByRole('button',{name:'Gönder'}).click();
+  await b.getByText('Selam Riders!',{exact:true}).waitFor();
+  await b.getByRole('textbox',{name:'Mesaj'}).fill('Aldım.');
+  await b.getByRole('button',{name:'Gönder'}).click();
+  await a.getByText('Aldım.',{exact:true}).waitFor();
+  await a.getByRole('button',{name:'Sesli ara'}).click();
+  const accepted=b.waitForResponse(response=>response.request().method()==='PATCH' && response.url().includes('/v1/calls/') && response.ok());
+  await b.getByRole('button',{name:'Cevapla'}).click();
+  await accepted;
+  // Actual browser offer/answer and permission flow. This host isolates local UDP/mDNS,
+  // so transport connectivity and media are intentionally not asserted in this test.
+  await b.getByRole('button',{name:'Aramayı kapat'}).waitFor();
+  const connected=worker?await worker.call():calls[0];
+  assert.equal(connected.status,'connected');
+  assert(connected.offer.sdp&&connected.answer.sdp);
+  await b.getByRole('button',{name:'Aramayı kapat'}).click();
+  await a.getByText('Arama sona erdi.').waitFor();
+  await a.getByRole('button',{name:'Sesli ara'}).click();
+  await b.getByRole('button',{name:'Reddet'}).click();
+  await a.getByText('Arama reddedildi.').waitFor();
+  for(const p of pages)assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: two mobile browsers, bidirectional private text, actual browser WebRTC SDP offer/answer, hangup and reject, no horizontal overflow ('+(worker?'actual Worker handler + local PostgreSQL':'mocked REST')+').');
+ }finally{await browser.close();await worker?.close();}
+})().catch(error=>{console.error(error);process.exit(1);});

@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createECDH,randomBytes,createDecipheriv,hkdfSync} from 'node:crypto';
+import {PGlite} from '@electric-sql/pglite';
+import {createApp} from '../src/http';
+import {createNotifier,createProvider,type PushProvider} from '../src/push';
+import type {Database} from '../src/db';
+
+const storage=new PGlite();
+const schema=await readFile(new URL('../schema.sql',import.meta.url),'utf8');
+await storage.exec(schema);await storage.exec(schema);
+const db:Database={async query(text,values=[]){return (await storage.query(text,values)).rows as any[];}};
+const deliveries:Array<{address:string;payload:Record<string,any>;ttl:number}>=[];
+const fakePush:PushProvider={
+ status:{androidReady:true,publicKey:'test-key'},
+ async send(sub,payload,ttl){deliveries.push({address:sub.address,payload,ttl});return 201;}
+};
+const notifier=createNotifier(db,fakePush);
+const accessCode='testing-ONLY-black-dry-snow-rain';
+const app=createApp(db,{accessCode,origins:['https://riders-pilot.test']},notifier);
+const ctx={pending:[] as Promise<unknown>[],waitUntil(p:Promise<unknown>){this.pending.push(p);}};
+async function call(path:string,method='GET',body?:unknown,token?:string,origin='https://localhost') {
+ const res=await app(new Request('https://api-pilot.test/v1'+path,{
+   method,headers:{origin,'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},
+   ...(body!==undefined?{body:JSON.stringify(body)}:{})
+ }),ctx);
+ let value: any;
+ try{value=await res.json();}catch{value=null;}
+ return {status:res.status,value,headers:res.headers};
+}
+async function drain() {
+ while(ctx.pending.length)await Promise.all(ctx.pending.splice(0));
+}
+assert.equal((await call('/health')).status,200);
+assert.equal((await call('/peers')).status,401);
+assert.equal((await call('/session','POST',{name:'Trial',accessCode:'wrong'})).status,401);
+assert.equal((await call('/session','POST',{name:'Trial',accessCode},undefined,'https://attacker.test')).status,403);
+const people=[];
+for (const name of ['Aylin','Baran','Cem']) {
+ const registration=await call('/session','POST',{name,accessCode});
+ assert.equal(registration.status,201,JSON.stringify(registration));
+ assert.match(registration.value.token,/^[a-f0-9]{64}$/);
+ assert.equal(registration.value.user.name,name);
+ people.push(registration.value);
+}
+const [a,b,c]=people;const aId=a.user.id,bId=b.user.id,cId=c.user.id;
+const hashes=await db.query('select token_hash from riders.sessions');
+assert.equal(hashes.length,3);assert(!hashes.some(x=>people.some(p=>x.token_hash===p.token)));
+assert.equal((await call('/session','GET',undefined,a.token)).value.user.id,aId);
+const list=await call('/peers','GET',undefined,a.token);
+assert.deepEqual(list.value.peers.map(x=>x.name),['Baran','Cem']);
+
+const bFcm='test:BARAN_0123456789abcdef0123456789';
+const cFcm='test:CEM_0123456789abcdef0123456789';
+const key=createECDH('prime256v1');key.generateKeys();const webAuth=randomBytes(16).toString('base64url');
+const bWeb='https://web.push.apple.com/fixture-device';
+const bWebSub={endpoint:bWeb,expirationTime:null,keys:{p256dh:key.getPublicKey().toString('base64url'),auth:webAuth}};
+const push=async(action:string,body:unknown,token:string,origin?:string)=>call('/push','POST',{action,...body},token,origin);
+assert.equal((await push('android-subscribe',{token:bFcm,userId:aId},b.token)).status,200);
+assert.equal((await push('android-subscribe',{token:bFcm},c.token)).status,409);
+assert.equal((await push('android-test',{token:bFcm},c.token)).status,404);
+assert.equal((await push('android-subscribe',{token:cFcm},c.token)).status,200);
+assert.equal((await push('subscribe',{subscription:bWebSub},b.token,'https://riders-pilot.test')).status,200);
+assert.equal((await push('android-status',{token:bFcm},c.token)).value.subscribed,false);
+assert.equal((await push('android-unsubscribe',{token:bFcm},c.token)).status,200);
+assert.equal((await push('android-status',{token:bFcm},b.token)).value.subscribed,true);
+assert.equal((await push('android-test',{token:bFcm},b.token)).value.accepted,true);
+assert.equal(deliveries.pop()!.payload.type,'test');
+
+const sent=await call('/messages','POST',{peerId:bId,text:'Yola çıktım.',senderId:cId},a.token);
+assert.equal(sent.status,201,JSON.stringify(sent));
+assert.equal(sent.value.message.senderId,aId);
+assert.equal(sent.value.message.recipientId,bId);
+assert.match(sent.value.message.createdAt,/^\d{4}-\d\d-\d\dT.*Z$/);
+await drain();
+assert.deepEqual(deliveries.map(x=>x.address).sort(),['fcm:'+bFcm,bWeb].sort());
+for(const x of deliveries){
+ assert.equal(x.payload.type,'message');assert.equal(x.payload.chatId,'dm_'+[aId,bId].sort().join('_'));
+ assert(!JSON.stringify(x.payload).includes('Yola çıktım.'));
+}
+assert.deepEqual((await call('/messages?peerId='+aId,'GET',undefined,b.token)).value.messages,[sent.value.message]);
+assert.deepEqual((await call('/messages?peerId='+aId,'GET',undefined,c.token)).value.messages,[]);
+assert.deepEqual((await call('/messages?peerId='+bId,'GET',undefined,c.token)).value.messages,[]);
+assert.equal((await call('/messages?peerId='+aId,'GET',undefined,a.token)).status,400);
+await push('android-preferences',{token:bFcm,blockedIds:[aId]},b.token);
+await push('preferences',{endpoint:bWeb,blockedIds:[aId]},b.token,'https://riders-pilot.test');
+deliveries.length=0;
+assert.equal((await call('/messages','POST',{peerId:bId,text:'İkinci mesaj'},a.token)).status,201);
+await drain();assert.equal(deliveries.length,0);
+await push('android-preferences',{token:bFcm,blockedIds:[]},b.token);
+await push('preferences',{endpoint:bWeb,blockedIds:[]},b.token,'https://riders-pilot.test');
+
+const offer={type:'offer',sdp:'v=0\r\ns=example offer\r\n'};
+const answer={type:'answer',sdp:'v=0\r\ns=example answer\r\n'};
+const candidate={candidate:'candidate:1 1 UDP 2122252543 192.0.2.1 12345 typ host',sdpMid:'0',sdpMLineIndex:0};
+const ringing=await call('/calls','POST',{peerId:bId,kind:'video',offer},a.token);
+assert.equal(ringing.status,201,JSON.stringify(ringing));
+const {id}=ringing.value.call;
+assert.match(id,/^call_/);
+assert.equal(ringing.value.call.status,'ringing');
+await drain();
+assert.deepEqual(deliveries.map(x=>x.payload.type),['call','call']);
+assert(deliveries.every(x=>x.payload.callId===id&&x.ttl>0&&x.ttl<=45));
+assert.deepEqual((await call('/calls','GET',undefined,c.token)).value.calls,[]);
+assert.equal((await call('/calls','GET',undefined,b.token)).value.calls[0].id,id);
+assert.equal((await call('/calls','POST',{peerId:bId,kind:'audio',offer},c.token)).status,409);
+assert.equal((await call('/calls/'+id+'/signals','GET',undefined,c.token)).status,404);
+assert.equal((await call('/calls/'+id+'/signals','POST',{candidate},c.token)).status,404);
+assert.equal((await call('/calls/'+id+'/signals','POST',{candidate},a.token)).status,201);
+assert.equal((await call('/calls/'+id+'/signals','POST',{candidate:{...candidate,usernameFragment:'reply'}},b.token)).status,201);
+assert.deepEqual((await call('/calls/'+id+'/signals','GET',undefined,b.token)).value.signals[0].candidate.candidate,candidate.candidate);
+assert.equal((await call('/calls/'+id+'/signals','GET',undefined,a.token)).value.signals[0].candidate.usernameFragment,'reply');
+assert.equal((await call('/calls/'+id,'PATCH',{status:'connected',answer},c.token)).status,404);
+assert.equal((await call('/calls/'+id,'PATCH',{status:'connected',answer},a.token)).status,404);
+const accepted=await call('/calls/'+id,'PATCH',{status:'connected',answer},b.token);
+assert.equal(accepted.status,200,JSON.stringify(accepted));
+assert.deepEqual(accepted.value.call.answer,answer);
+assert.equal((await call('/calls?peerId='+bId,'GET',undefined,a.token)).value.calls[0].status,'connected');
+await drain();assert.equal(deliveries.filter(d=>d.payload.type==='call-ended').length,2);
+assert.equal((await call('/calls/'+id,'PATCH',{status:'rejected'},b.token)).status,404);
+assert.equal((await call('/calls/'+id,'PATCH',{status:'ended'},c.token)).status,404);
+assert.equal((await call('/calls/'+id,'PATCH',{status:'ended'},a.token)).value.call.status,'ended');
+await drain();
+assert.equal((await call('/calls/'+id+'/signals','POST',{candidate},b.token)).status,404);
+
+const rejected=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
+assert.equal(rejected.status,201);
+assert.equal((await call('/calls/'+rejected.value.call.id,'PATCH',{status:'rejected'},b.token)).value.call.status,'rejected');
+await drain();
+const expired=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
+assert.equal(expired.status,201);
+await db.query(`update riders.calls set expires_at=now()-interval '1 second' where id=$1`,[expired.value.call.id]);
+assert.equal((await call('/calls/'+expired.value.call.id,'PATCH',{status:'connected',answer},b.token)).status,404);
+assert.equal((await call('/calls','GET',undefined,b.token)).value.calls[0].status,'ended');
+await drain();
+assert.equal((await call('/session','DELETE',undefined,c.token)).status,200);
+assert.equal((await call('/peers','GET',undefined,c.token)).status,401);
+assert.equal((await db.query('select id from riders.subscriptions where user_id=$1',[cId])).length,0);
+console.log('PASS: invite-only hashed bearer sessions, peer isolation, native+iPhone push routing, block/unsubscribe scope, two-user voice/video signaling, accept/reject/end/expire');
+
+const vapid=createECDH('prime256v1');vapid.generateKeys();
+const privateKey=vapid.getPrivateKey().toString('base64url');
+const publicKey=vapid.getPublicKey().toString('base64url');
+const event={type:'message',title:'BizBize Riders',body:'Yeni mesajınız var.',eventId:'web-check',eventAt:Date.now()};
+let webSent=false;
+const realProvider=createProvider({VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey,VAPID_SUBJECT:'mailto:contact@example.test'},async (url,req)=>{
+ assert.equal(url,bWeb);
+ const headers=new Headers(req?.headers);
+ assert.equal(headers.get('content-encoding'),'aes128gcm');
+ assert.match(headers.get('authorization')||'',/^vapid /);
+ assert.equal(req?.redirect,'error');
+ assert.equal(headers.get('ttl'),'45');
+ const packed=Buffer.from(await new Response(req?.body).arrayBuffer());
+ const salt=packed.subarray(0,16),serverPublic=packed.subarray(21,21+packed[20]);
+ const shared=key.computeSecret(serverPublic);
+ const ikm=Buffer.from(hkdfSync('sha256',shared,Buffer.from(webAuth,'base64url'),Buffer.concat([Buffer.from('WebPush: info\0'),key.getPublicKey(),serverPublic]),32));
+ const cek=Buffer.from(hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: aes128gcm\0'),16));
+ const nonce=Buffer.from(hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: nonce\0'),12));
+ const ct=packed.subarray(21+packed[20]);
+ const decipher=createDecipheriv('aes-128-gcm',cek,nonce);decipher.setAuthTag(ct.subarray(-16));
+ const clear=Buffer.concat([decipher.update(ct.subarray(0,-16)),decipher.final()]);
+ const marker=clear.lastIndexOf(2);assert(marker>0);assert(clear.subarray(marker+1).every(n=>n===0));
+ assert.deepEqual(JSON.parse(clear.subarray(0,marker).toString()),event);
+ webSent=true;return new Response(null,{status:201});
+});
+assert.equal((await realProvider.send({transport:'web',address:bWeb,...bWebSub.keys},event,45)),201);assert(webSent);
+console.log('PASS: actual RFC 8291 encryption, VAPID header and HTTPS fixed allowlist Apple Web Push request');
+await storage.close();

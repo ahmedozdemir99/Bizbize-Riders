@@ -1,0 +1,78 @@
+export type Row=Record<string,any>;
+export interface Database { query(sql:string, values?:unknown[]):Promise<Row[]>; }
+
+const messageCols='id, sender_id as "senderId", recipient_id as "recipientId", body as text, to_char(created_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as "createdAt"';
+const callCols=`id,caller_id as "callerId",callee_id as "calleeId",kind,
+case when (status='ringing' and expires_at<=now()) or (status='connected' and updated_at<=now()-interval '6 hours') then 'ended' else status end as status,
+offer,answer,to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"`;
+const activeCall=`((status='ringing' and expires_at>now()) or (status='connected' and updated_at>now()-interval '6 hours'))`;
+
+export const first=async (promise:Promise<Row[]>):Promise<Row|undefined>=>(await promise)[0];
+export async function sessionOwner(db:Database,hash:string) {
+  return first(db.query(`select u.id,u.name from riders.sessions s join riders.users u on u.id=s.user_id
+  where s.token_hash=$1 and s.expires_at>now()`,[hash]));
+}
+export async function register(db:Database,name:string,hash:string) {
+  return first(db.query(`with person as (
+    insert into riders.users(id,name)
+    select $1::uuid,$2::text
+    where (select count(*) from riders.users)<200 returning id,name
+  ), session as (
+    insert into riders.sessions(token_hash,user_id) select $3,id from person
+  ) select id,name from person`,[crypto.randomUUID(),name,hash]));
+}
+export async function rateLimit(db:Database,key:string,perMinute:number) {
+  const entry=await first(db.query(`insert into riders.rate_limits(rate_key,minute,count)
+  values($1,date_trunc('minute',now()),1)
+  on conflict(rate_key) do update set
+    count=case when riders.rate_limits.minute=excluded.minute then riders.rate_limits.count+1 else 1 end,
+    minute=excluded.minute
+  where riders.rate_limits.minute<>excluded.minute or riders.rate_limits.count<$2
+  returning count`,[key,perMinute]));
+  return !!entry;
+}
+export async function peers(db:Database,uid:string) {
+  return db.query(`select id,name from riders.users where id<>$1 order by lower(name),id limit 199`,[uid]);
+}
+export async function messages(db:Database,uid:string,peer:string) {
+  const rows=await db.query(`select ${messageCols} from riders.messages
+    where (sender_id=$1 and recipient_id=$2) or (sender_id=$2 and recipient_id=$1)
+    order by created_at desc,id desc limit 100`,[uid,peer]);
+  return rows.reverse();
+}
+export async function message(db:Database,uid:string,peer:string,body:string) {
+  return first(db.query(`insert into riders.messages(id,sender_id,recipient_id,body)
+    select $1,$2,$3,$4 where exists(select 1 from riders.users where id=$3)
+    returning ${messageCols}`,[crypto.randomUUID(),uid,peer,body]));
+}
+export async function calls(db:Database,uid:string,peer:string|null) {
+  return db.query(`select ${callCols} from riders.calls
+   where (caller_id=$1 and ($2::uuid is null or callee_id=$2))
+      or (callee_id=$1 and ($2::uuid is null or caller_id=$2))
+   order by created_at desc,id desc limit 30`,[uid,peer]);
+}
+export async function createCall(db:Database,uid:string,peer:string,kind:string,offer:Row) {
+  return first(db.query(`select ${callCols} from riders.start_call($1,$2,$3,$4,$5)`,
+    ['call_'+crypto.randomUUID(),uid,peer,kind,JSON.stringify(offer)]));
+}
+export async function updateCall(db:Database,uid:string,id:string,status:string,answer:Row|null) {
+  return first(db.query(`update riders.calls set status=$3, answer=case when $3='connected' then $4::jsonb else answer end, updated_at=now()
+   where id=$1 and ${activeCall} and (
+      (status='ringing' and ((callee_id=$2 and $3 in ('connected','rejected')) or (caller_id=$2 and $3='ended')))
+      or (status='connected' and $3='ended' and $2 in(caller_id,callee_id))
+   ) returning ${callCols}`,[id,uid,status,answer===null?null:JSON.stringify(answer)]));
+}
+export async function signals(db:Database,uid:string,id:string) {
+  const result=await first(db.query(`select coalesce(jsonb_agg(jsonb_build_object(
+      'id',s.id::text,'senderId',s.sender_id,'candidate',s.candidate) order by s.id) filter(where s.id is not null),'[]'::jsonb) as signals
+    from riders.calls c left join riders.signals s on s.call_id=c.id and s.sender_id<>$2
+    where c.id=$1 and $2 in(c.caller_id,c.callee_id) group by c.id`,[id,uid]));
+  return result?.signals;
+}
+export async function addSignal(db:Database,uid:string,id:string,candidate:Row) {
+  return first(db.query(`insert into riders.signals(call_id,sender_id,candidate)
+   select id,$2,$3::jsonb from riders.calls
+   where id=$1 and $2 in(caller_id,callee_id) and ${activeCall}
+   and (select count(*) from riders.signals s where s.call_id=$1 and s.sender_id=$2)<256
+   returning id::text,sender_id as "senderId",candidate`,[id,uid,JSON.stringify(candidate)]));
+}

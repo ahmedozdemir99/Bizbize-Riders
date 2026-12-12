@@ -16,7 +16,8 @@
     "test:push": "node --import tsx tests/push-backend.ts && node --import tsx tests/push-sql.ts && node --import tsx tests/push-fcm.ts",
     "test:push-client": "node tests/web-push-client.cjs",
     "push:editor": "node scripts/build-push-editor.mjs",
-    "android:sync": "npm run build && cap sync android && node scripts/prune-android-assets.mjs"
+    "android:sync": "npm run build && cap sync android && node scripts/prune-android-assets.mjs",
+    "test:pilot": "node --liftoff-only --no-wasm-tier-up --import tsx tests/pilot-smoke.cjs"
   },
   "dependencies": {
     "@capacitor/android": "8.7.1",

@@ -1,0 +1,161 @@
+import type { Database, Row } from './db';
+import * as dbCalls from './db';
+import type { Notifier } from './push';
+
+export type Settings={accessCode:string;origins:string[]};
+const encoder=new TextEncoder();
+const decoder=new TextDecoder('utf-8',{fatal:true});
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const callId=/^call_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const tokenFormat=/^[a-f0-9]{64}$/;
+const nativeOrigin='https://localhost';
+const plain=(value:unknown):value is Row=>!!value&&typeof value==='object'&&!Array.isArray(value);
+type Context = {waitUntil(promise:Promise<unknown>):void};
+class InputError extends Error {constructor(readonly status:number, message:string){super(message);}}
+export async function hash(value:string) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value))));
+}
+const hex=(value:Uint8Array)=>Array.from(value,b=>b.toString(16).padStart(2,'0')).join('');
+async function safeEqual(a:string,b:string) {
+  const [x,y]=await Promise.all([hash(a),hash(b)]);let d=0;
+  for(let i=0;i<x.length;i++)d|=x.charCodeAt(i)^y.charCodeAt(i);
+  return d===0;
+}
+async function readBody(req:Request,size=102400) {
+  if(!/^application\/json(?:\s*;.*)?$/i.test(req.headers.get('content-type')||''))throw new InputError(415,'json_required');
+  if(Number(req.headers.get('content-length')||0)>size)throw new InputError(413,'body_too_large');
+  if(!req.body)throw new InputError(400,'invalid_json');
+  const read=req.body.getReader();let length=0;const chunks:Uint8Array[]=[];
+  while(true) {
+    const {done,value}=await read.read();if(done)break;
+    length+=value.length;
+    if(length>size){await read.cancel().catch(()=>{});throw new InputError(413,'body_too_large');}
+    chunks.push(value);
+  }
+  try {
+    const bytes=new Uint8Array(length);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    const value=JSON.parse(decoder.decode(bytes));if(!plain(value))throw Error();return value;
+  } catch {throw new InputError(400,'invalid_json');}
+}
+const peerId=(raw:unknown,user:string)=>{
+  if(typeof raw!=='string'||!uuid.test(raw)||raw.toLowerCase()===user)throw new InputError(400,'invalid_peer');
+  return raw.toLowerCase();
+};
+function sdp(value:unknown,kind:'offer'|'answer') {
+  if(!plain(value)||value.type!==kind||typeof value.sdp!=='string'||value.sdp.length>65536||!value.sdp.startsWith('v=0'))throw new InputError(400,'invalid_sdp');
+  return {type:kind,sdp:value.sdp};
+}
+function ice(value:unknown) {
+  if(!plain(value)||typeof value.candidate!=='string'||value.candidate.length>4096||
+     !/^(?:candidate:|$)/.test(value.candidate))throw new InputError(400,'invalid_candidate');
+  if(value.sdpMid!=null && (typeof value.sdpMid!=='string'||value.sdpMid.length>64))throw new InputError(400,'invalid_candidate');
+  if(value.sdpMLineIndex!=null && (!Number.isInteger(value.sdpMLineIndex)||value.sdpMLineIndex<0||value.sdpMLineIndex>255))throw new InputError(400,'invalid_candidate');
+  if(value.usernameFragment!=null && (typeof value.usernameFragment!=='string'||value.usernameFragment.length>256))throw new InputError(400,'invalid_candidate');
+  return {candidate:value.candidate,sdpMid:value.sdpMid??null,sdpMLineIndex:value.sdpMLineIndex??null,usernameFragment:value.usernameFragment??null};
+}
+export function createApp(db:Database, settings:Settings, notifier:Notifier) {
+  const allow=new Set([nativeOrigin,...settings.origins]);
+  return async (req:Request,ctx:Context):Promise<Response>=>{
+    const origin=req.headers.get('origin');
+    const headers={'cache-control':'no-store','content-type':'application/json; charset=utf-8','x-content-type-options':'nosniff','vary':'Origin',
+      ...(origin&&allow.has(origin)?{'access-control-allow-origin':origin,'access-control-allow-methods':'GET, POST, PATCH, DELETE, OPTIONS',
+       'access-control-allow-headers':'authorization, content-type, apikey','access-control-max-age':'600'}:{})};
+    const send=(data:unknown,code=200)=>new Response(JSON.stringify(data),{status:code,headers});
+    if(origin&&!allow.has(origin))return send({error:'origin_not_allowed'},403);
+    const url=new URL(req.url);const path=url.pathname;const method=req.method;
+    if(method==='OPTIONS'&&path.startsWith('/v1/'))return new Response(null,{status:204,headers});
+    try {
+      if(path==='/v1/health'&&method==='GET'){
+        await db.query('select id from riders.users limit 0');
+        return send({ok:true});
+      }
+      if(path==='/v1/push'&&method==='GET')return send(notifier.status);
+      if(path==='/v1/session'&&method==='POST'){
+        if(settings.accessCode.length<24)return send({error:'signup_not_configured'},503);
+        const body=await readBody(req,2048);
+        // The shared invite must be high-entropy. Invalid attempts never wake Neon.
+        if(typeof body.accessCode!=='string'||body.accessCode.length>256||!await safeEqual(body.accessCode,settings.accessCode))return send({error:'invalid_access_code'},401);
+        const ip=req.headers.get('CF-Connecting-IP')||'local';
+        if(!await dbCalls.rateLimit(db,'signup:'+await hash(settings.accessCode+'|'+ip),8))return send({error:'rate_limited'},429);
+        const name=typeof body.name==='string'?body.name.trim():'';
+        if(name.length<2||name.length>48||/[\x00-\x1f\x7f]/.test(name))return send({error:'invalid_name'},400);
+        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+        const user=await dbCalls.register(db,name,await hash(token));
+        return user ? send({token,user},201) : send({error:'pilot_full'},409);
+      }
+      if(!path.startsWith('/v1/'))return send({error:'not_found'},404);
+      const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
+      const tokenHash=tokenFormat.test(bearer)?await hash(bearer):null;
+      const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
+      if(!user)return send({error:'authentication_required'},401);
+      const uid=user.id as string;
+      const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
+      if(path==='/v1/session'){
+        if(method==='GET')return send({user});
+        if(method==='DELETE') {
+          await db.query(`with revoked as (delete from riders.sessions where token_hash=$1 returning user_id)
+            delete from riders.subscriptions where user_id in(select user_id from revoked)`,[tokenHash]);
+          return send({ok:true});
+        }
+      }
+      if(path==='/v1/peers'&&method==='GET')return send({peers:await dbCalls.peers(db,uid)});
+      if(path==='/v1/messages'){
+        if(method==='GET')return send({messages:await dbCalls.messages(db,uid,peerId(url.searchParams.get('peerId'),uid))});
+        if(method==='POST'){
+          if(!await dbCalls.rateLimit(db,'message:'+uid,30))return send({error:'rate_limited'},429);
+          const body=await readBody(req,16384);
+          const text=typeof body.text==='string'?body.text.trim():'';
+          if(!text||text.length>4000||text.includes('\x00'))return send({error:'invalid_message'},400);
+          const message=await dbCalls.message(db,uid,peerId(body.peerId,uid),text);
+          if(!message)return send({error:'peer_not_found'},404);
+          wake();return send({message},201);
+        }
+      }
+      if(path==='/v1/calls'){
+        if(method==='GET'){
+          const raw=url.searchParams.get('peerId');
+          return send({calls:await dbCalls.calls(db,uid,raw===null?null:peerId(raw,uid))});
+        }
+        if(method==='POST'){
+          if(!await dbCalls.rateLimit(db,'call:'+uid,8))return send({error:'rate_limited'},429);
+          const body=await readBody(req);
+          if(!['audio','video'].includes(body.kind))return send({error:'invalid_call_kind'},400);
+          const call=await dbCalls.createCall(db,uid,peerId(body.peerId,uid),body.kind,sdp(body.offer,'offer'));
+          if(!call)return send({error:'peer_unavailable'},409);
+          wake();return send({call},201);
+        }
+      }
+      const callRoute=path.match(/^\/v1\/calls\/([^/]+)(\/signals)?$/);
+      if(callRoute) {
+        const [,id,suffix]=callRoute;
+        if(!callId.test(id))return send({error:'not_found'},404);
+        if(method==='PATCH'&&!suffix){
+          const body=await readBody(req);
+          if(!['connected','rejected','ended'].includes(body.status))return send({error:'invalid_call_status'},400);
+          const call=await dbCalls.updateCall(db,uid,id,body.status,body.status==='connected'?sdp(body.answer,'answer'):null);
+          if(!call)return send({error:'call_unavailable'},404);
+          wake();return send({call});
+        }
+        if(method==='GET'&&suffix){
+          const signals=await dbCalls.signals(db,uid,id);
+          return signals===undefined?send({error:'call_unavailable'},404):send({signals});
+        }
+        if(method==='POST'&&suffix){
+          const body=await readBody(req,16384);
+          const signal=await dbCalls.addSignal(db,uid,id,ice(body.candidate));
+          return signal?send({signal},201):send({error:'call_unavailable'},404);
+        }
+      }
+      if(path==='/v1/push'&&method==='POST'){
+        const body=await readBody(req,16384);
+        const [status,result]=await notifier.request(uid,origin,body);
+        return send(result,status);
+      }
+      return send({error:'not_found'},404);
+    } catch(error) {
+      if(error instanceof InputError)return send({error:error.message},error.status);
+      return send({error:'service_unavailable'},503);
+    }
+  };
+}

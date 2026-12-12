@@ -83,11 +83,11 @@ console.log('PASS: Android-only credentials, exact native origin, authenticated 
   const sent=new Map<string,string>();
   const account:PushRepository={...repo,
     async dueDeliveries(){return [apple,android].filter(entry=>!sent.has(entry.id)).map(subscription=>({subscription,attempts:0}));},
-    async sent(_j,id){assert(!sent.has(id));sent.set(id,'sent');},
+    async sent(_j,target){assert(!sent.has(target.id));sent.set(target.id,'sent');},
     async pending(){return sent.size!==2;},
     async finish(){assert.equal(sent.size,2);},
   };
-  const paths=[];
+  const paths:string[]=[];
   await dispatchOne(account,async (target,notice,ttl)=>{
     assert.equal(target.user_id,'recipient');
     assert.equal(notice.type,'call');
