@@ -11,7 +11,7 @@ import { PilotStaticLocation } from './components/PilotStaticLocation';
 import { PilotChatComposer } from './components/PilotChatComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff,Wind } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff,Wind,Trash2 } from 'lucide-react';
 import { PilotRouteWeather } from './components/PilotRouteWeather';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, type PilotLocation } from './services/pilotLocation';
@@ -94,6 +94,7 @@ export default function Pilot() {
   const [recentRiders,setRecentRiders]=useState<Rider[]>([]);
   const [peerId,setPeerId] = useState('');
   const [messages,setMessages] = useState<Message[]>([]);
+  const chatReadVersion=useRef(0);
   const [draft,setDraft] = useState('');
   const [rideSummaryDraft,setRideSummaryDraft]=useState('');
   const [replyDraft,setReplyDraft]=useState<{peer:string;message:Message}|null>(null);
@@ -196,12 +197,29 @@ export default function Pilot() {
   }
   async function conversation(id: string) {
     if(!session)return;
+    const version=chatReadVersion.current;
     const result=await api<{messages:Message[]}>('/messages'+peerQuery(id),session);
-    if(peerRef.current===id) setMessages(result.messages);
+    if(peerRef.current===id&&version===chatReadVersion.current) setMessages(result.messages);
     void api<{locations:LiveRow[]}>('/live-location'+peerQuery(id),session).then(data=>{
       if(peerRef.current===id)setLivePeer({peerId:id,rows:data.locations});
     }).catch(()=>{});
 
+  }
+  async function clearConversation(){
+    if(!session||!peer||busyRef.current)return;
+    const target=peer.id;
+    if(!window.confirm(peer.name+' ile olan mevcut sohbet geçmişini yalnızca kendi hesabından temizlemek istiyor musun? Karşı tarafın mesajları korunur.'))return;
+    busyRef.current=true;setBusy('clear');setNotice('');
+    chatReadVersion.current++;
+    try {
+      await api('/messages/clear',session,'POST',{peerId:target});
+      chatReadVersion.current++;
+      if(peerRef.current===target){
+        setMessages([]);setReplyDraft(null);setNotice('Sohbet geçmişi yalnızca senin hesabında temizlendi.');
+        void conversation(target).catch(()=>{});
+      }
+    }catch(error){if(peerRef.current===target)setNotice(errorLabel(error,'Sohbet temizlenemedi. Mesajların korunuyor.'));}
+    finally{busyRef.current=false;setBusy('');}
   }
   async function sendText(text:string,target:string,clearDraft=false,replyTo?:string) {
     if(!session||!target||!text||busyRef.current)return false;
@@ -541,6 +559,7 @@ export default function Pilot() {
               <div className="riders-chat-flyout">
                 <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setHistoryOpen(true);}}><History size={17}/> Arama geçmişi</button>
                 <button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');setPushOpen(!pushOpen);}}><Settings size={17}/> Ayarlar</button>
+                <button type="button" disabled={!!busy} className="text-[#f1afc2]" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void clearConversation();}}><Trash2 size={17}/> Sohbeti temizle</button>
               </div>
             </details>
           </header>

@@ -125,6 +125,13 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
         return send({threads,recent});
       }
       if(path==='/v1/peers'&&method==='GET')return send({peers:await dbCalls.peers(db,uid)});
+      if(path==='/v1/messages/clear'&&method==='POST'){
+        const body=await readBody(req,2048);
+        const peer=peerId(body.peerId,uid);
+        if(!await dbCalls.rateLimit(db,'dm-clear:'+uid,15))return send({error:'rate_limited'},429);
+        const saved=await dbCalls.clearDirectChat(db,uid,peer);
+        return saved?send({ok:true}):send({error:'peer_not_found'},404);
+      }
       if(path==='/v1/messages/read'&&method==='POST'){
         const body=await readBody(req,8192);
         const peer=peerId(body.peerId,uid);

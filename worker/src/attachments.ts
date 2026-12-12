@@ -1,4 +1,4 @@
-import {first,rateLimit,type Database,type Row} from './db';
+import {first,rateLimit,directMessageVisible,type Database,type Row} from './db';
 export const attachmentSize=4*1024*1024;
 export const attachmentJsonSize=Math.ceil(attachmentSize/3)*4+8192;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -39,5 +39,5 @@ export async function getAttachment(db:Database,uid:string,id:string){
   if(!await rateLimit(db,'direct-attachment-view:'+uid,20))return null;
   return first(db.query(`select d.label,d.media_type as "mime",encode(d.payload,'base64') as base64
     from riders.direct_attachments d join riders.messages m on m.id=d.id
-    where d.id=$1 and $2 in(m.sender_id,m.recipient_id)`,[id,uid]));
+    where d.id=$1 and $2 in(m.sender_id,m.recipient_id) and ${directMessageVisible('m','$2')}`,[id,uid]));
 }

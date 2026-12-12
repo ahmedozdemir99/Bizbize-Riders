@@ -22,7 +22,7 @@ const mediaMigration=await readFile(new URL('../migrations/004_direct_attachment
 await storage.exec(mediaMigration);await storage.exec(mediaMigration);
 const directExtras=await readFile(new URL('../migrations/006_direct_chat_extras.sql',import.meta.url),'utf8');
 await storage.exec(directExtras);await storage.exec(directExtras);
-for(const file of ['007_personal_call_history.sql','008_live_location.sql']){
+for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql']){
  const migration=await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
  await storage.exec(migration);await storage.exec(migration);
 }
@@ -459,4 +459,25 @@ const denied=createNotifier(db,{status:{androidReady:false,publicKey},send:async
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'subscribe',subscription:bWebSub}).then(r=>r[0]),200);
 assert.deepEqual(await denied.request(bId,'https://riders-pilot.test',{action:'test',endpoint:bWeb}),[502,{error:'push_provider_auth',accepted:false}]);
 console.log('PASS: sanitized provider-denial diagnostic');
+const clear=(token:string|undefined,peer:string)=>call('/messages/clear','POST',{peerId:peer},token);
+assert.equal((await clear(undefined,bId)).status,401);
+assert.equal((await clear(a.token,aId)).status,400);
+assert.equal((await clear(a.token,'b362d20f-a056-4d6f-a8fa-16c98a079c2e')).status,404);
+assert.equal((await clear(a.token,bId)).status,200);
+assert.deepEqual((await dm(a.token,bId)).value.messages,[]);
+assert((await dm(b.token,aId)).value.messages.some(m=>m.id===mid));
+assert.equal((await call('/attachments/'+fileId,'GET',undefined,a.token)).status,404);
+assert.equal((await call('/attachments/'+fileId,'GET',undefined,b.token)).status,200);
+assert.equal((await react(a.token,'👍')).status,404);
+assert.equal((await quote(a.token,bId,mid)).status,404);
+assert(!(await call('/inbox','GET',undefined,a.token)).value.threads.some(m=>m.id===bId));
+assert((await call('/inbox','GET',undefined,b.token)).value.threads.some(m=>m.id===aId));
+const postClear=await quote(b.token,aId,mid);
+assert.equal(postClear.status,201);
+const visibleAfter=(await dm(a.token,bId)).value.messages;
+assert.equal(visibleAfter.length,1);
+assert.equal(visibleAfter[0].id,postClear.value.message.id);
+assert.equal(visibleAfter[0].replyTo,undefined,'a post-clear quote cannot expose the cleared message');
+await drain();
+console.log('PASS: personal chat clear, inbox and attachment filtering, other participant intact and new messages visible.');
 await storage.close();

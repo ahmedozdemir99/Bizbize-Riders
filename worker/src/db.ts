@@ -9,9 +9,14 @@ const messageCols=`m.id,m.sender_id as "senderId",m.recipient_id as "recipientId
     case when q.body like '[Riders konumu] %' then 'Konum'
       when q.body like '[Riders eki] %' then 'Ek dosya'
       else left(q.body,160) end) end as "replyTo"`;
-const quoteJoin=`left join riders.messages q on q.id=m.reply_to and
+// The authorization checks (ownership/peer) still apply independently of this visibility cutoff.
+export const directMessageVisible=(alias:string,viewer:string)=>`not exists (
+ select 1 from riders.direct_chat_clears cut where cut.user_id=${viewer}
+  and cut.peer_id=case when ${alias}.sender_id=${viewer} then ${alias}.recipient_id else ${alias}.sender_id end
+  and ${alias}.created_at<=cut.cleared_at)`;
+const quoteJoin=(viewer:string)=>`left join riders.messages q on q.id=m.reply_to and
   ((q.sender_id=m.sender_id and q.recipient_id=m.recipient_id) or
-    (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id))`;
+    (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id)) and ${directMessageVisible('q',viewer)}`;
 function presentMessage(row:Row){
   const {read,reactions,replyTo,...base}=row;
   return {...base,...(read?{read:true}:{}),...(reactions?.length?{reactions}:{}),...(replyTo?{replyTo}:{})};
@@ -47,12 +52,13 @@ export async function peers(db:Database,uid:string) {
 }
 export async function messages(db:Database,uid:string,peer:string) {
   const rows=await db.query(`with recent as (
-      select * from riders.messages where (sender_id=$1 and recipient_id=$2) or (sender_id=$2 and recipient_id=$1)
+      select v.* from riders.messages v where ((v.sender_id=$1 and v.recipient_id=$2) or (v.sender_id=$2 and v.recipient_id=$1))
+        and ${directMessageVisible('v','$1')}
       order by created_at desc,id desc limit 100
     ) select ${messageCols},
     (select jsonb_agg(jsonb_build_object('emoji',r.emoji,'mine',r.user_id=$1) order by r.user_id)
       from riders.direct_reactions r where r.message_id=m.id and r.user_id in(m.sender_id,m.recipient_id)) as reactions
-    from recent m ${quoteJoin}
+    from recent m ${quoteJoin('$1')}
     order by m.created_at,m.id`,[uid,peer]);
   return rows.map(presentMessage);
 }
@@ -64,18 +70,28 @@ export async function message(db:Database,uid:string,peer:string,body:string,rep
       where caller.id=$2 and peer.id=$3 and (peer.purge_after is null or peer.purge_after>now())
         and (caller.purge_after is null or caller.purge_after>now()))
     and ($5::uuid is null or exists(select 1 from riders.messages q where q.id=$5
-      and ((q.sender_id=$2 and q.recipient_id=$3) or (q.sender_id=$3 and q.recipient_id=$2))))
+      and ((q.sender_id=$2 and q.recipient_id=$3) or (q.sender_id=$3 and q.recipient_id=$2))
+      and ${directMessageVisible('q','$2')}))
     returning *)
-    select ${messageCols} from sent m ${quoteJoin}`,[crypto.randomUUID(),uid,peer,body,replyTo]));
+    select ${messageCols} from sent m ${quoteJoin('$2')}`,[crypto.randomUUID(),uid,peer,body,replyTo]));
   return saved?presentMessage(saved):undefined;
 }
+export async function clearDirectChat(db:Database,uid:string,peer:string){
+ return first(db.query(`insert into riders.direct_chat_clears(user_id,peer_id,cleared_at)
+   select caller.id,p.id,statement_timestamp() from riders.users caller
+   join riders.users p on p.smoke_group is not distinct from caller.smoke_group
+   where caller.id=$1 and p.id=$2 and caller.id<>p.id and (p.purge_after is null or p.purge_after>now())
+   on conflict(user_id,peer_id) do update set cleared_at=greatest(riders.direct_chat_clears.cleared_at,excluded.cleared_at)
+   returning user_id`,[uid,peer]));
+}
 export async function markDirectRead(db:Database,uid:string,peer:string,ids:string[]) {
-  await db.query(`update riders.messages set read_by_recipient=true
-    where recipient_id=$1 and sender_id=$2 and id=any($3::uuid[]) and not read_by_recipient`,[uid,peer,ids]);
+  await db.query(`update riders.messages m set read_by_recipient=true
+    where m.recipient_id=$1 and m.sender_id=$2 and m.id=any($3::uuid[]) and not m.read_by_recipient
+      and ${directMessageVisible('m','$1')}`,[uid,peer,ids]);
 }
 export async function setDirectReaction(db:Database,uid:string,id:string,emoji:string|null) {
   return first(db.query(`with accessible as (
-      select id from riders.messages where id=$1 and $2 in(sender_id,recipient_id)
+      select m.id from riders.messages m where m.id=$1 and $2 in(m.sender_id,m.recipient_id) and ${directMessageVisible('m','$2')}
     ), removed as (
       delete from riders.direct_reactions r using accessible a where r.message_id=a.id and r.user_id=$2 and $3::text is null
     ), saved as (

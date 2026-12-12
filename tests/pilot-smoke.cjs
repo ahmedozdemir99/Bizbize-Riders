@@ -56,7 +56,7 @@ async function launchWorkerFixture(){
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
- for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql'])
+ for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql'])
   await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations',migration),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
@@ -189,6 +189,23 @@ async function launchWorkerFixture(){
    await hist.getByText(/Reddedildi/).first().waitFor();
    await a.keyboard.press('Escape');
    await hist.waitFor({state:'hidden'});
+  }
+
+  if(worker){
+   const menu=a.getByLabel('Sohbet menüsü');
+   await menu.click();
+   a.once('dialog',d=>d.dismiss());
+   await a.getByRole('button',{name:'Sohbeti temizle',exact:true}).click();
+   await a.getByText('Aldım.',{exact:true}).waitFor();
+   await menu.click();
+   a.once('dialog',d=>d.accept());
+   await a.getByRole('button',{name:'Sohbeti temizle',exact:true}).click();
+   await a.getByText('Sohbet geçmişi yalnızca senin hesabında temizlendi.',{exact:true}).waitFor();
+   await a.getByText('Aldım.',{exact:true}).waitFor({state:'hidden'});
+   await b.getByText('Aldım.',{exact:true}).waitFor();
+   await b.getByRole('textbox',{name:'Mesaj'}).fill('Temizlik sonrası yeni mesaj');
+   await b.getByRole('button',{name:'Gönder'}).click();
+   await a.getByText('Temizlik sonrası yeni mesaj',{exact:true}).waitFor();
   }
 
   await a.getByRole('button',{name:'Sürücülere dön'}).click();

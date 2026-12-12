@@ -6,7 +6,7 @@ import {api,PilotError,type Rider,type Session} from '../services/pilot';
 type Group={id:string;name:string;owner:boolean;memberCount:number};
 type Member={id:string;name:string;owner:boolean};
 type Archived={id:string;name:string};
-type Confirmation={action:'archive'|'leave'|'remove';label:string;member?:Member};
+type Confirmation={action:'delete'|'leave'|'remove';label:string;member?:Member};
 type Invite={id:string;name:string;ownerName:string};
 type Message={id:string;senderId:string|null;senderName:string|null;text:string;createdAt:string};
 const clock=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
@@ -24,6 +24,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
   const [chosen,setChosen]=useState<string[]>([]);
   const [bulkConfirm,setBulkConfirm]=useState(false);
   const [archived,setArchived]=useState<Archived[]>([]);
+  const [deleteArchived,setDeleteArchived]=useState<Archived|null>(null);
   const [members,setMembers]=useState<Member[]|null>(null);
   const [manage,setManage]=useState(false);
   const [rename,setRename]=useState('');
@@ -89,6 +90,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
 
   const open=(item:Group|null)=>{
     activeRef.current=item?.id||'';
+    setDeleteArchived(null);
     setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
   async function act(work:()=>Promise<void>,error:string){
@@ -96,7 +98,7 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     busyRef.current=true;mutationRef.current++;setBusy(true);setNotice('');
     try{await work();}
     catch(e){
-      const known:Record<string,string>={group_limit:'20 aktif kortej sınırına ulaştın. Bir korteji arşive aldıktan sonra tekrar dene.',
+      const known:Record<string,string>={group_limit:'20 aktif kortej sınırına ulaştın. Yer açmak için yönetiminden bir korteji kalıcı olarak silebilirsin.',
         invalid_group_name:'Kortej adı 2–60 karakter olmalı.',rate_limited:'Çok sık işlem yapıldı. Bir dakika bekle.',
         authentication_required:'Oturum bu işlem için doğrulanamadı. Uygulamayı silme veya çıkış yapma.',
         service_unavailable:'Kortej sunucusu yanıt veremedi. Biraz sonra tekrar dene.'};
@@ -160,12 +162,12 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     if(!activeId||!confirmation)return;
     const id=activeId, selectedAction=confirmation;
     void act(async()=>{
-      await api(path(id,selectedAction.action),session,'POST',selectedAction.member?{peerId:selectedAction.member.id}:{});
+      await api(path(id,selectedAction.action),session,'POST',selectedAction.action==='delete'?{confirmDelete:true}:selectedAction.member?{peerId:selectedAction.member.id}:{});
       if(activeRef.current===id){
         setConfirmation(null);
         if(selectedAction.action!=='remove'){
           setGroups(items=>items.filter(item=>item.id!==id));open(null);
-          setNotice(selectedAction.action==='archive'?'Kortej arşive alındı. Mesajlar silinmedi.':'Kortejden ayrıldın.');
+          setNotice(selectedAction.action==='delete'?'Kortej kalıcı olarak silindi.':'Kortejden ayrıldın.');
         }else{
           setMembers(items=>items?.filter(item=>item.id!==selectedAction.member?.id)||[]);
           setNotice('Sürücü kortejden çıkarıldı.');
@@ -178,15 +180,31 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
     if(!pendingGroups.length||!bulkConfirm)return;
     void act(async()=>{
       const now=pendingGroups;
-      const {changed}=await api<{changed:{id:string;action:'archived'|'left'}[]}>(route+'/bulk-remove',session,'POST',{
-        archiveIds:now.filter(item=>item.owner).map(item=>item.id),leaveIds:now.filter(item=>!item.owner).map(item=>item.id)});
+      const {changed}=await api<{changed:{id:string;action:'deleted'|'left'}[]}>(route+'/delete-or-leave',session,'POST',{
+        confirmDelete:true,deleteIds:now.filter(item=>item.owner).map(item=>item.id),leaveIds:now.filter(item=>!item.owner).map(item=>item.id)});
       const done=new Set(changed.map(item=>item.id));
       setGroups(list=>list.filter(item=>!done.has(item.id)));
       setChosen([]);setBulkConfirm(false);setListManage(false);
       await syncAfterChange();
       if(!done.size)setNotice('Seçili kortejlerde değişiklik yapılamadı.');
-      else setNotice(done.size+' kortejden işlem tamamlandı.'+(done.size<now.length?' Diğerleri değişmedi.':' Mesajlar silinmedi.'));
+      else {
+        const deleted=changed.filter(item=>item.action==='deleted').length;
+        const left=changed.filter(item=>item.action==='left').length;
+        const summary=[deleted?deleted+' kortej kalıcı olarak silindi.':'',left?left+' kortejden ayrıldın.':''].filter(Boolean).join(' ');
+        setNotice(summary+(done.size<now.length?' Diğerleri değişmedi.':''));
+      }
     },'Kortejler kaldırılamadı. Bağlantını kontrol et.');
+  }
+  function permanentlyDeleteArchived(item:Archived){
+    if(deleteArchived?.id!==item.id)return;
+    void act(async()=>{
+      await api(path(item.id,'delete'),session,'POST',{confirmDelete:true});
+      setArchived(items=>items.filter(g=>g.id!==item.id));
+      setGroups(items=>items.filter(g=>g.id!==item.id));
+      setDeleteArchived(null);
+      setNotice('Kortej arşivden de kalıcı olarak silindi.');
+      await syncAfterChange();
+    },'Kortej kalıcı olarak silinemedi. Bağlantını kontrol et.');
   }
   function restore(item:Archived){
     void act(async()=>{
@@ -221,11 +239,11 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
             </li>)}
           </ul>}
           {!confirmation&&<button type="button" disabled={busy} className="rounded-lg border border-red-800 px-3 py-2 text-sm text-red-200" onClick={()=>setConfirmation(group.owner?
-            {action:'archive',label:'Kortej kaldırılsın mı? Üyeler artık açamaz; mesajlar silinmez ve korteji arşivden geri alabilirsin.'}:
-            {action:'leave',label:'Kortejden ayrılmak istediğine emin misin? Yeniden katılmak için davet gerekir.'})}>{group.owner?'Korteji kaldır':'Kortejden ayrıl'}</button>}
+            {action:'delete',label:'“'+group.name+'” kalıcı olarak silinsin mi? Kortej, mesajları, davetleri ve buluşma bilgileri tüm üyeler için silinir. Arşivde kalmaz ve geri alınamaz.'}:
+            {action:'leave',label:'Kortejden ayrılmak istediğine emin misin? Yeniden katılmak için davet gerekir.'})}>{group.owner?'Korteji kalıcı olarak sil':'Kortejden ayrıl'}</button>}
           {confirmation&&<div role="group" aria-label="İşlemi onayla" className="space-y-2 rounded-lg border border-red-900 p-2">
             <p className="text-sm">{confirmation.label}</p><div className="flex flex-wrap gap-2">
-            <button type="button" onClick={confirm} disabled={busy} className="rounded-lg bg-red-900 px-3 py-2 text-sm">Onayla</button>
+            <button type="button" onClick={confirm} disabled={busy} className="min-h-11 rounded-lg bg-red-900 px-3 py-2 text-sm">{confirmation.action==='delete'?'Kalıcı sil':'Onayla'}</button>
             <button type="button" onClick={()=>setConfirmation(null)} disabled={busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">Vazgeç</button></div>
           </div>}
         </section>}
@@ -264,9 +282,17 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
         </section>}
         {!!archived.length&&<details className="rounded-xl border border-[#303c53] p-3">
           <summary className="cursor-pointer font-medium">Arşivdeki kortejler ({archived.length})</summary>
-          <ul className="mt-2 space-y-2">{archived.map(item=><li key={item.id} className="flex items-center gap-2 text-sm">
-            <span className="min-w-0 flex-1 break-words">{item.name}</span>
-            <button type="button" disabled={busy} onClick={()=>restore(item)} className="shrink-0 rounded-lg border border-[#566987] px-2 py-1">Geri al<span className="sr-only">{': '+item.name}</span></button>
+          <ul className="mt-2 space-y-2">{archived.map(item=><li key={item.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#303c53] p-2 text-sm">
+            <span className="min-w-[6rem] flex-1 break-words">{item.name}</span>
+            <button type="button" disabled={busy||!!deleteArchived} onClick={()=>restore(item)} className="min-h-11 rounded-lg border border-[#566987] px-2">Geri al<span className="sr-only">{': '+item.name}</span></button>
+            <button type="button" disabled={busy||!!deleteArchived} onClick={()=>setDeleteArchived(item)} aria-label={'Sil: '+item.name} className="min-h-11 rounded-lg border border-red-800 px-2 text-red-200">Sil</button>
+            {deleteArchived?.id===item.id&&<div role="group" aria-label="Arşivden kalıcı silme onayı" className="w-full space-y-2 rounded-lg border border-red-800 p-2">
+              <p>“{item.name}” arşivden de kalıcı olarak silinsin mi? Mesajlar ve buluşma bilgileri geri alınamaz.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={()=>permanentlyDeleteArchived(item)} className="min-h-11 rounded-lg bg-red-900 px-3">Kalıcı sil</button>
+                <button type="button" disabled={busy} onClick={()=>setDeleteArchived(null)} className="min-h-11 rounded-lg border border-[#566987] px-3">Vazgeç</button>
+              </div>
+            </div>}
           </li>)}</ul>
         </details>}
         <section aria-label="Kortej listesi" className="space-y-2">
@@ -276,11 +302,12 @@ export function PilotRideGroups({session,peers,onClose}:{session:Session;peers:R
           </div>}
           {listManage&&!!groups.length&&<div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy||bulkConfirm} onClick={()=>setChosen(pendingGroups.length===groups.length?[]:groups.map(item=>item.id))} className="min-h-11 rounded-lg border border-[#566987] px-2.5 text-xs">{pendingGroups.length===groups.length?'Seçimi kaldır':'Tümünü seç'}</button>
-            <button type="button" disabled={!pendingGroups.length||busy||bulkConfirm} onClick={()=>setBulkConfirm(true)} className="min-h-11 rounded-lg bg-[#a52e57] px-2.5 text-xs disabled:opacity-50">Seçileni kaldır ({pendingGroups.length})</button>
+            <button type="button" disabled={!pendingGroups.length||busy||bulkConfirm} onClick={()=>setBulkConfirm(true)} className="min-h-11 rounded-lg bg-[#a52e57] px-2.5 text-xs disabled:opacity-50">Sil / ayrıl ({pendingGroups.length})</button>
           </div>}
-          {bulkConfirm&&<div role="group" aria-label="Kortejleri kaldırmayı onayla" className="space-y-2 rounded-lg border border-[#9d4367] px-3 py-2">
-            <p className="text-sm">Yönettiğin {pendingGroups.filter(item=>item.owner).length} kortej arşive alınacak. Üyesi olduğun {pendingGroups.filter(item=>!item.owner).length} kortejden ayrılacaksın. Mesajlar silinmez.</p>
-            <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={bulkRemove} className="min-h-11 rounded-lg bg-[#a52e57] px-3 text-sm">Kaldırmayı onayla</button>
+          {bulkConfirm&&<div role="group" aria-label="Kortejleri silme veya ayrılma onayı" className="space-y-2 rounded-lg border border-[#9d4367] px-3 py-2">
+            {!!pendingGroups.filter(item=>item.owner).length&&<p className="text-sm">Yönettiğin {pendingGroups.filter(item=>item.owner).length} kortej tüm üyeler için mesajlarıyla birlikte kalıcı olarak silinecek. Arşivde kalmaz ve geri alınamaz.</p>}
+            {!!pendingGroups.filter(item=>!item.owner).length&&<p className="text-sm">Üyesi olduğun {pendingGroups.filter(item=>!item.owner).length} kortejden ayrılacaksın. Bu kortejler diğer üyeler için silinmez.</p>}
+            <div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!pendingGroups.length} onClick={bulkRemove} className="min-h-11 rounded-lg bg-red-900 px-3 text-sm">{pendingGroups.some(item=>item.owner)?'Kalıcı silmeyi onayla':'Ayrılmayı onayla'}</button>
             <button type="button" disabled={busy} onClick={()=>setBulkConfirm(false)} className="min-h-11 rounded-lg border border-[#566987] px-3 text-sm">Vazgeç</button></div>
           </div>}
           {groups.length===0?<p className="p-2 text-sm text-[#c5d2e6]">{loaded?'Henüz bir korteje katılmadın.':'Kortejler yükleniyor…'}</p>:

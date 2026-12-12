@@ -48,12 +48,36 @@ export async function groupRequest(db:Database,uid:string,path:string,method:str
     ) select id,'archived' as action from archived union all select id,'left' from left_groups`,[uid,...ids]);
     return [200,{changed:result}];
   }
-  const route=path.match(/^\/v1\/ride-groups\/([^/]+)\/(invite|answer|messages|roster|rename|archive|restore|leave|remove|meetup|meetup-rsvp)$/);
+  // Separate from the legacy archival endpoint so cached older clients never change to destructive semantics.
+  if(path==='/v1/ride-groups/delete-or-leave'&&method==='POST'){
+    const body=await read();
+    const ids=[body.deleteIds,body.leaveIds];
+    if(body.confirmDelete!==true||ids.some(list=>!Array.isArray(list)||list.length>70||list.some(id=>typeof id!=='string'||!uuid.test(id)))||
+      !ids.flat().length||ids.flat().length>70||new Set(ids.flat().map(id=>id.toLowerCase())).size!==ids.flat().length)
+      return [400,{error:'invalid_group_selection'}];
+    if(!await rateLimit(db,'ride-group-delete-bulk:'+uid,5))return [429,{error:'rate_limited'}];
+    const result=await db.query(`with deleted as (
+      delete from riders.ride_groups where owner_id=$1 and id=any($2::uuid[]) returning id
+    ), left_groups as (
+      delete from riders.ride_group_members m using riders.ride_groups g where m.group_id=g.id and m.user_id=$1
+        and g.id=any($3::uuid[]) and g.owner_id<>$1 and g.archived_at is null returning m.group_id as id
+    ) select id,'deleted' as action from deleted union all select id,'left' from left_groups`,[uid,...ids]);
+    return [200,{changed:result}];
+  }
+  const route=path.match(/^\/v1\/ride-groups\/([^/]+)\/(invite|answer|messages|roster|rename|archive|restore|delete|leave|remove|meetup|meetup-rsvp)$/);
   if(!route)return null;
   const [,groupId,action]=route;
   if(!uuid.test(groupId))return [404,{error:'group_not_available'}];
   if(action==='meetup'||action==='meetup-rsvp')return meetupRequest(db,uid,groupId,action,method,read);
   const unavailable:Result=[404,{error:'group_not_available'}];
+  if(action==='delete'&&method==='POST'){
+    const body=await read();
+    if(body.confirmDelete!==true)return [400,{error:'group_delete_confirmation_required'}];
+    if(!await rateLimit(db,'ride-group-delete:'+uid,8))return [429,{error:'rate_limited'}];
+    // All group data has cascading foreign keys. The single guarded deletion covers active and archived groups.
+    const changed=await first(db.query('delete from riders.ride_groups where id=$1 and owner_id=$2 returning id',[groupId,uid]));
+    return changed?[200,{ok:true}]:unavailable;
+  }
   if(action==='roster'&&method==='GET'){
     const rows=await db.query(`select u.id,u.name,u.id=g.owner_id as owner
       from riders.ride_groups g join riders.ride_group_members member on member.group_id=g.id
