@@ -1,5 +1,6 @@
 import type {Rider} from '../services/pilot';
-import { ChainEdge,GarageMotorcycle } from './RidersMotifs';
+import { ChainEdge } from './RidersMotifs';
+import { BrandLogo } from './BrandLogo';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { PilotNewChatButton } from './PilotInbox';
 
@@ -15,7 +16,7 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
         <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
         <p className="mt-2 max-w-full break-words text-sm text-[#d1dff4]">Selam, {name}.</p>
       </div>
-      <div className="riders-garage-bike-plate" aria-hidden="true"><GarageMotorcycle/></div>
+      <BrandLogo className="riders-garage-logo h-20 w-20 rounded-2xl sm:h-28 sm:w-28"/>
     </div>
     <div className="riders-garage-footer">
       <span className="riders-online" role="status"><span aria-hidden="true" data-connected={online===true}/>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı yok'}</span>
