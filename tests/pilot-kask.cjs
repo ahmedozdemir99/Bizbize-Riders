@@ -18,10 +18,21 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3905';
     Object.defineProperty(window,'speechSynthesis',{value:{cancel(){},getVoices:()=>[],speak:utterance=>window.__spoken.push([utterance.lang,utterance.text])},configurable:true});
    },width===390);
    await page.route('https://riders.example.invalid/v1/**',r=>r.fulfill({json:{peers:[],messages:[],calls:[],threads:[],recent:[]},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type'}}));
+   const gemini=[];
+   await page.route('https://riders.example.invalid/v1/rid/gemini',r=>{
+    const req=r.request();
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET, POST, OPTIONS'};
+    if(req.method()==='OPTIONS')return r.fulfill({status:204,headers});
+    if(req.method()==='POST'){
+     gemini.push(req.postDataJSON());return r.fulfill({json:{answer:'Merkür Güneş’e en yakın gezegendir.'},headers});
+    }
+    return r.fulfill({json:{enabled:width===390},headers});
+   });
    let places=0,forecast=0,routes=0;
+   const lookedUp=[];
    await page.route('https://geocoding-api.open-meteo.com/v1/search?**',r=>{
     places++;
-    const name=new URL(r.request().url()).searchParams.get('name');
+    const name=new URL(r.request().url()).searchParams.get('name');lookedUp.push(name);
     const coordinates=name==='Trabzon'?[39.72,41]:name==='Of'?[40.27,40.94]:[40.52,41.02];
     return r.fulfill({json:{results:[{name,country_code:'TR',longitude:coordinates[0],latitude:coordinates[1]}]}});
    });
@@ -81,6 +92,26 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3905';
    await ask('Yol kapalı mı?');
    await box.getByText(/Canlı trafik, yol çalışması, kapanma/).waitFor();
    assert.deepEqual([places,forecast,routes],[3,2,1]);
+   await ask('Rizeye gidilir mi şimdi hava yol durumu ver');
+   await box.getByText(/Nereden çıkacaksın/).waitFor();
+   assert.equal(lookedUp.at(-1),'Rize');
+   assert.equal(routes,1,'No route shall be invented without departure');
+   await ask("Yomra'dan çıkıyorum");
+   await box.getByText(/Yomra → Rize için yaklaşık/).waitFor();
+   await box.getByRole('link',{name:'KGM · Güncel yol durumu'}).last().waitFor();
+   assert.equal(routes,2);
+   await ask("Rize'ye gidilir mi");
+   await box.getByText(/Nereden çıkacaksın/).last().waitFor();
+   assert.equal(lookedUp.at(-1),'Rize');
+   if(width===390){
+    await ask('Güneşe en yakın gezegen hangisi?');
+    const search=box.getByRole('button',{name:'Bu soruyu Gemini’ye sor'});
+    await search.waitFor();
+    assert.deepEqual(gemini,[],'Unrecognized prompts must not be sent automatically');
+    await search.click();
+    await box.getByText(/Merkür Güneş’e en yakın gezegendir/).waitFor();
+    assert.deepEqual(gemini,[{prompt:'Güneşe en yakın gezegen hangisi?',consent:true}]);
+   }else assert.equal(await box.getByRole('button',{name:'Gemini ile serbest soru'}).count(),0);
    assert.equal(await page.evaluate(()=>window.__geo),0);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await box.getByRole('button',{name:'Rid’i kapat'}).click();

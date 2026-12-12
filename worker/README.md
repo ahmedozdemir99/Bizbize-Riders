@@ -83,3 +83,31 @@ grupların temizlendiğinden emin olun; ilk Worker sürümü grup ayrımını bi
 `npm test` yerel gerçek PostgreSQL (PGlite), sahte push sağlayıcısı,
 ve Web Crypto ile gerçek RFC 8291 web push şifrelemesini sınar.
 Canlı DB, Google/Apple gönderimi veya gerçek telefon teyidi yerine geçmez.
+
+## İsteğe bağlı Rid · Gemini (varsayılan kapalı)
+
+- Rid'in mevcut hava/rota, haber, Vikipedi ve sesli komut akışları Gemini'ye
+  bağlı değildir. Bu özellik için varsayılan yapılandırmada bir Google çağrısı
+  yapılmaz.
+- Açmadan önce Riders'a ayrılmış Google Gemini Developer API projesinin **Free
+  Tier** olduğunu ve Cloud Billing bağlanmadığını Google konsolunda doğrula.
+  AI Studio'da bir modelin deneme için açılması bunu kanıtlamaz. Anahtarı
+  paylaşma veya istemciye koyma. Başka bir uygulamanın anahtarını kullanma.
+- Ancak açık yetkilendirmeden ve ücretsiz proje doğrulamasından sonra Worker'a
+  sunucu tarafı secret `RID_GEMINI_API_KEY` ve
+  `RID_GEMINI_ENABLED=free-project-verified` eklenir. Bayrak faturalandırma
+  durumunu Google'dan sorgulamaz; işletmeci doğrulamasıdır. Billing bağlanırsa
+  önce özelliği kapat. Kapatmak için bayrağı kaldır veya unset yap.
+- Kimliği doğrulanmış `GET /v1/rid/gemini` → `{enabled}`;
+  `POST /v1/rid/gemini` → `{answer}`, istek yalnız
+  `{prompt: string, consent: true}`. Uygulama, kullanıcının tek sorusunu ve
+  Google aktarımını göstermeli; kullanıcı bilerek seçmeden çağrı yapmamalı.
+  Ücretsiz Gemini girdileri Google tarafından ürün iyileştirmede kullanılabilir:
+  kişisel/sensitif bilgi girmeme uyarısını göster. Bu bir tazelik kaynağı değildir.
+- Sunucunun sabit modeli `gemini-3.5-flash-lite`: bir metin yanıtı, tek çağrı,
+  768 üretim tokenı üst sınırı; araçlar, canlı arama/harita ve otomatik ücretli
+  modele geçiş yoktur. Sohbet geçmişi, konum, profil, kişiler ve Riders oturum
+  verileri aktarılmaz; cevap sunucuda saklanmaz. Kotaya ulaşıldığında veya servis
+  dönmediğinde yerel rehber kullanılmaya devam eder.
+- Resmî kaynaklar: [Gemini fiyatlandırması](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite)
+  ve [Gemini API şartları](https://ai.google.dev/gemini-api/terms).

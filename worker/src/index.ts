@@ -14,8 +14,9 @@ import type {Database} from './db';
 import {createApp} from './http';
 import {cleanOutbox,createNotifier,createProvider} from './push';
 import {createTurnIssuer} from './turn';
+import {createRidGeminiLoader,type RidGeminiEnv} from './ridGemini';
 
-type Env={
+type Env=RidGeminiEnv&{
   DATABASE_URL:string;
   RIDERS_INVITE_SIGNING_KEY:string;
   APP_ORIGINS?:string;
@@ -33,7 +34,7 @@ function setup(env:Env) {
   if(!env.DATABASE_URL)throw new Error('database_not_configured');
   // Strings are retained only in the Worker environment; never log or return them.
   const envKey=[env.DATABASE_URL,env.RIDERS_INVITE_SIGNING_KEY,env.APP_ORIGINS,env.FCM_SERVICE_ACCOUNT_JSON,env.VAPID_PUBLIC_KEY,
-    env.VAPID_PRIVATE_KEY,env.VAPID_SUBJECT,env.RIDERS_TURN_ENABLED,env.TURN_KEY_ID,env.TURN_KEY_API_TOKEN].join('\n');
+    env.VAPID_PRIVATE_KEY,env.VAPID_SUBJECT,env.RIDERS_TURN_ENABLED,env.TURN_KEY_ID,env.TURN_KEY_API_TOKEN,env.RID_GEMINI_ENABLED,env.RID_GEMINI_API_KEY].join('\n');
   if(state?.envKey===envKey)return state;
   const origins=(env.APP_ORIGINS||'').split(',').map(v=>v.trim()).filter(v=>{
     try{const u=new URL(v);return u.protocol==='https:'&&u.origin===v;}catch{return false;}
@@ -41,7 +42,7 @@ function setup(env:Env) {
   const sql=neon(env.DATABASE_URL);
   const db:Database={query:async(text,params=[])=>await sql.query(text,params,{fetchOptions:{signal:AbortSignal.timeout(9000)}})};
   const notifier=createNotifier(db,createProvider(env));
-  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier,createTurnIssuer(env));
+  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier,createTurnIssuer(env),undefined,undefined,createRidGeminiLoader(env));
   return state={envKey,app,db,notifier};
 }
 // Each fixed migration belongs only to this isolated Riders database.

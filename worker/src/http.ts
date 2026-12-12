@@ -11,6 +11,7 @@ import {verifyInvite} from './invites';
 import {noTurnCredentials,type TurnIssuer} from './turn';
 import {isRidNewsSection,loadRidNews,type RidNewsLoader} from './ridNews';
 import {ridReferenceQuery,loadRidReference,type RidReferenceLoader} from './ridReference';
+import {ridGeminiPrompt,type RidGeminiLoader} from './ridGemini';
 
 export type Settings={inviteSigningKey:string;origins:string[]};
 const encoder=new TextEncoder();
@@ -59,7 +60,7 @@ function ice(value:unknown) {
   if(value.usernameFragment!=null && (typeof value.usernameFragment!=='string'||value.usernameFragment.length>256))throw new InputError(400,'invalid_candidate');
   return {candidate:value.candidate,sdpMid:value.sdpMid??null,sdpMLineIndex:value.sdpMLineIndex??null,usernameFragment:value.usernameFragment??null};
 }
-export function createApp(db:Database, settings:Settings, notifier:Notifier, turn:TurnIssuer|null=null, news:RidNewsLoader=loadRidNews, reference:RidReferenceLoader=loadRidReference) {
+export function createApp(db:Database, settings:Settings, notifier:Notifier, turn:TurnIssuer|null=null, news:RidNewsLoader=loadRidNews, reference:RidReferenceLoader=loadRidReference, gemini:RidGeminiLoader|null=null) {
   const allow=new Set([nativeOrigin,...settings.origins]);
   return async (req:Request,ctx:Context):Promise<Response>=>{
     const origin=req.headers.get('origin');
@@ -119,6 +120,17 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         const token=hex(crypto.getRandomValues(new Uint8Array(32)));
         const issued=await issueCommandLink(db,uid,await hash(token));
         return issued?send({token},201):send({error:'command_link_unavailable'},409);
+      }
+      if(path==='/v1/rid/gemini'){
+        if(method==='GET')return send({enabled:!!gemini&&!user.smoke_group});
+        if(method!=='POST')return send({error:'not_found'},404);
+        if(!gemini||user.smoke_group)return send({error:'rid_gemini_unavailable'},503);
+        const prompt=ridGeminiPrompt(await readBody(req,8192));
+        if(!prompt)return send({error:'invalid_rid_gemini_prompt'},400);
+        if(!await dbCalls.rateLimit(db,'rid-gemini:'+uid,3)||!await dbCalls.rateLimit(db,'rid-gemini:global',6))
+          return send({error:'rate_limited'},429);
+        const answer=await gemini(prompt);
+        return answer?send({answer}):send({error:'rid_gemini_unavailable'},503);
       }
       if(path==='/v1/rid/reference'&&method==='POST'){
         const query=ridReferenceQuery(await readBody(req,1536));

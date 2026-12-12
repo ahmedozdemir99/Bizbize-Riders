@@ -1,0 +1,96 @@
+// Optional text-only, tool-free adapter. No keys, account identifiers, or user data
+// from other Riders features are accepted or forwarded to the provider.
+export const ridGeminiModel='gemini-3.5-flash-lite';
+const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+ridGeminiModel+':generateContent';
+export const ridGeminiMaxPromptChars=1200;
+const maxProviderBytes=64*1024;
+const maxAnswerChars=4500;
+export type RidGeminiEnv={RID_GEMINI_ENABLED?:string;RID_GEMINI_API_KEY?:string};
+export type RidGeminiLoader=(prompt:string)=>Promise<string|null>;
+
+const systemInstruction=[
+  'Sen BizBize Riders içindeki Rid adlı genel bilgi asistanısın. Kullanıcının dilinde, varsayılan Türkçe, kısa ve anlaşılır yanıtla.',
+  'Canlı haber, hava, trafik, fiyat, harita veya kullanıcı hesaplarına erişimin yok. Güncel bilgi iddia etme. Uydurma kaynak ve bağlantı verme.',
+  'Kullanıcının konumunu, sohbetlerini, kişilerini ve uygulamada ne yaptığını bilmiyorsun. İşlem yapamazsın; işlem yaptığını söyleme.',
+  'Hava ve yol güvenliği sorularında güncel, kaynaklı Riders Hava ve Rota işlevini veya resmî kaynakları öner; sürüşe kesin onay verme.',
+  'Bilmediğin şeyi belirt. Riskli kararlarda bağlamı sor ve gerekirse uzman veya yetkili kaynağa yönlendir.',
+].join(' ');
+
+function normalizePrompt(raw:unknown):string|null {
+  if(typeof raw!=='string')return null;
+  const prompt=raw.trim().normalize('NFKC');
+  if(!prompt||Array.from(prompt).length>ridGeminiMaxPromptChars||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(prompt))return null;
+  // Obvious sensitive formats are caught as a backstop, not a substitute for
+  // asking the user not to put personal/sensitive data in the question.
+  if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(prompt)||
+    /\b(?:AIza[\w-]{25,}|sk-[a-z0-9_-]{15,}|[a-f0-9]{64})\b/i.test(prompt)||
+    /(?:\+?90\s*|0)[ -]?5\d{2}[ -]?\d{3}[ -]?\d{2}[ -]?\d{2}\b/.test(prompt)||
+    /\b\d{11}\b|\b[A-HJ-NPR-Z0-9]{17}\b/i.test(prompt)||
+    /[+-]?\d{1,3}\.\d{3,}[,;\s]+[+-]?\d{1,3}\.\d{3,}/.test(prompt))return null;
+  return prompt;
+}
+
+export function ridGeminiPrompt(body:Record<string,unknown>):string|null {
+  if(Object.keys(body).length!==2||!Object.hasOwn(body,'prompt')||
+    !Object.hasOwn(body,'consent')||body.consent!==true)return null;
+  return normalizePrompt(body.prompt);
+}
+
+export function parseRidGeminiAnswer(data:unknown):string|null {
+  if(!data||typeof data!=='object')return null;
+  const payload=data as {promptFeedback?:{blockReason?:unknown};candidates?:unknown};
+  if(payload.promptFeedback?.blockReason||!Array.isArray(payload.candidates)||payload.candidates.length!==1)return null;
+  const c=payload.candidates[0];
+  if(!c||!['STOP','MAX_TOKENS'].includes(c.finishReason)||c.content?.role!=='model'||
+    !Array.isArray(c.content.parts)||c.content.parts.length>32)return null;
+  // Ignore provider metadata, function calls, thought parts and signatures.
+  const text=c.content.parts.flatMap((p:unknown)=>{
+    const part=p as {text?:unknown;thought?:unknown}|null;
+    return part&&!part.thought&&typeof part.text==='string'?[part.text]:[];
+  }).join('').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+  if(!text)return null;
+  const chars=Array.from(text);
+  return chars.length>maxAnswerChars?chars.slice(0,maxAnswerChars-1).join('')+'…':text;
+}
+
+async function boundedJson(res:Response):Promise<unknown|null>{
+  if(!res.ok||!res.body||Number(res.headers.get('content-length')||0)>maxProviderBytes||
+    res.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return null;
+  const reader=res.body.getReader();
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let count=0,value='';
+  while(true){
+    const next=await reader.read();
+    if(next.done)break;
+    count+=next.value.length;
+    if(count>maxProviderBytes){await reader.cancel().catch(()=>{});return null;}
+    value+=decoder.decode(next.value,{stream:true});
+  }
+  return JSON.parse(value+decoder.decode());
+}
+
+export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetch):RidGeminiLoader|null {
+  // This administrator-only flag is a confirmation, not a programmatic
+  // billing check: do not set it until the separate project is verified unbilled.
+  const key=env.RID_GEMINI_API_KEY;
+  if(env.RID_GEMINI_ENABLED!=='free-project-verified'||typeof key!=='string'||
+    !/^[A-Za-z0-9_=-]{20,200}$/.test(key))return null;
+  return async raw=>{
+    const prompt=normalizePrompt(raw);
+    if(!prompt)return null;
+    try {
+      const res=await fetcher(endpoint,{
+        method:'POST',credentials:'omit',redirect:'error',
+        headers:{'content-type':'application/json',accept:'application/json','x-goog-api-key':key},
+        signal:AbortSignal.timeout(7500),
+        body:JSON.stringify({
+          systemInstruction:{parts:[{text:systemInstruction}]},
+          contents:[{role:'user',parts:[{text:prompt}]}],
+          generationConfig:{candidateCount:1,maxOutputTokens:768,thinkingConfig:{thinkingLevel:'MINIMAL'}},
+        }),
+      });
+      return parseRidGeminiAnswer(await boundedJson(res));
+    } catch{return null;}
+  };
+}

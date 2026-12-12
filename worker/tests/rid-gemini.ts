@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {createApp,hash} from '../src/http';
+import type {Database} from '../src/db';
+import type {Notifier} from '../src/push';
+import {createRidGeminiLoader,parseRidGeminiAnswer,ridGeminiModel,ridGeminiPrompt} from '../src/ridGemini';
+
+const fixtureKey='synthetic-test-key-NEVER-USED-LIVE';
+const allow={RID_GEMINI_ENABLED:'free-project-verified',RID_GEMINI_API_KEY:fixtureKey};
+const canned={candidates:[{finishReason:'STOP',content:{role:'model',parts:[{thought:true,text:'Do not expose thought'},{text:'Örnek cevap'}]}}]};
+const prompt='Kışın zincir bakımı neden önemli?';
+const explicit=(text:string)=>({prompt:text,consent:true});
+assert.equal(ridGeminiPrompt(explicit(' '+prompt+' ')),prompt);
+for(const body of [
+ {prompt}, {prompt,consent:false}, {prompt,consent:true,chat:['secret']}, {prompt,consent:true,location:'secret'},
+ {prompt:'',consent:true}, explicit('x'.repeat(1201)),explicit('abc\0xyz'),explicit('isim@ornek.com'),
+ explicit('0555 123 45 67'),explicit('41.02345, 39.74444'),
+])assert.equal(ridGeminiPrompt(body),null);
+
+let upstream=0;
+const stub:typeof fetch=async (input,init)=>{
+ upstream++;
+ const url=new URL(String(input));
+ assert.equal(url.origin,'https://generativelanguage.googleapis.com');
+ assert.equal(url.pathname,'/v1beta/models/'+ridGeminiModel+':generateContent');
+ assert.equal(url.search,'');
+ assert.equal(init?.method,'POST');
+ assert.equal(init?.redirect,'error');
+ assert.equal(init?.credentials,'omit');
+ assert(init?.signal instanceof AbortSignal);
+ const headers=new Headers(init?.headers);
+ assert.equal(headers.get('x-goog-api-key'),fixtureKey);
+ for(const name of ['Authorization','Cookie','CF-Connecting-IP','X-User-Id'])assert.equal(headers.get(name),null);
+ const body=JSON.parse(String(init?.body));
+ assert.deepEqual(Object.keys(body).sort(),['contents','generationConfig','systemInstruction']);
+ assert.deepEqual(body.contents,[{role:'user',parts:[{text:prompt}]}]);
+ assert.equal(body.generationConfig.candidateCount,1);
+ assert.equal(body.generationConfig.maxOutputTokens,768);
+ assert(!body.tools);
+ return Response.json(canned);
+};
+assert.equal(createRidGeminiLoader({},stub),null);
+assert.equal(createRidGeminiLoader({RID_GEMINI_API_KEY:fixtureKey},stub),null);
+assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_ENABLED:'true'},stub),null);
+assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_API_KEY:'wrong\nkey'},stub),null);
+const load=createRidGeminiLoader(allow,stub)!;
+assert.equal(await load('abc\0xyz'),null);
+assert.equal(await load(prompt),'Örnek cevap');
+assert.equal(upstream,1);
+assert.equal(parseRidGeminiAnswer({promptFeedback:{blockReason:'SAFETY'},...canned}),null);
+assert.equal(parseRidGeminiAnswer({candidates:[{finishReason:'SAFETY',content:canned.candidates[0].content}]}),null);
+assert.equal(await createRidGeminiLoader(allow,async()=>Response.json({error:{message:fixtureKey}},{status:429}))!(prompt),null);
+assert.equal(await createRidGeminiLoader(allow,async()=>new Response('X'.repeat(70*1024),{headers:{'content-type':'application/json'}}))!(prompt),null);
+
+const token='12'.repeat(32),smokeToken='34'.repeat(32),tokenHash=await hash(token),smokeHash=await hash(smokeToken);
+const counts=new Map<string,number>();
+const db:Database={async query(sql,args=[]){
+ if(sql.includes('from riders.sessions'))return args[0]===tokenHash?[{id:'user1',name:'Synthetic'}]:args[0]===smokeHash?[{id:'smoke',smoke_group:'synthetic'}]:[];
+ if(sql.includes('riders.rate_limits')){
+  const name=String(args[0]),count=(counts.get(name)||0)+1;counts.set(name,count);
+  return count<=Number(args[1])?[{count}]:[];
+ }
+ throw Error('unexpected database operation');
+}};
+const notifier:Notifier={status:{androidReady:false},async request(){throw Error('unused');},async drain(){}};
+const fixtureSettings={inviteSigningKey:'fixture-unused',origins:['https://riders.test']};
+const disabled=createApp(db,fixtureSettings,notifier);
+const enabled=createApp(db,fixtureSettings,notifier,null,undefined,undefined,load);
+function invoke(handler=enabled,body?:Record<string,unknown>,key:string|null=token,origin='https://riders.test'){
+ return handler(new Request('https://api.riders.test/v1/rid/gemini',{
+   method:body?'POST':'GET',
+   headers:{origin,...(body?{'content-type':'application/json'}:{}),...(key?{authorization:'Bearer '+key}:{})},
+   body:body?JSON.stringify(body):undefined,
+ }),{waitUntil(){throw Error('unexpected background work');}});
+}
+assert.deepEqual(await (await invoke(disabled)).json(),{enabled:false});
+assert.deepEqual(await (await invoke()).json(),{enabled:true});
+assert.deepEqual(await (await invoke(enabled,undefined,smokeToken)).json(),{enabled:false});
+assert.equal((await invoke(enabled,explicit(prompt),smokeToken)).status,503);
+assert.equal((await invoke(disabled,explicit(prompt))).status,503);
+assert.equal((await invoke(enabled,explicit(prompt),null)).status,401);
+assert.equal((await invoke(enabled,explicit(prompt),token,'https://untrusted.test')).status,403);
+assert.equal((await invoke(enabled,{prompt,consent:true,peerId:'secret'})).status,400);
+assert.equal(upstream,1);
+for(let i=0;i<3;i++){
+ const response=await invoke(enabled,explicit(prompt));
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await response.json(),{answer:'Örnek cevap'});
+}
+assert.equal((await invoke(enabled,explicit(prompt))).status,429);
+assert.equal(upstream,4);
+assert.equal(counts.get('rid-gemini:global'),3);
+console.log('PASS: Gemini is opt-in, disabled and authenticated; only one explicit current question, no tools, provider errors or secrets, mock rate limit enforced.');

@@ -603,6 +603,10 @@ export default function Pilot() {
           <button type="button" aria-label="Arama geçmişi" className="riders-header-history p-2 rounded-lg border border-[#566987]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#566987]" onClick={()=>{setRouteOpen(false);setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#566987]" onClick={()=>void signOut()}><LogOut size={19}/></button></div>}
       </header>}
       {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={closeRid} onCommand={executeRidCommand}
+        gemini={{
+          status:signal=>api('/rid/gemini',session,'GET',undefined,signal),
+          ask:(prompt,signal)=>api('/rid/gemini',session,'POST',{prompt,consent:true},signal),
+        }}
         lookup={(section,signal)=>api('/rid/news?section='+encodeURIComponent(section),session,'GET',undefined,signal)}
         reference={async (query,signal)=>{
           const result=await api<{articles:{title:string;url:string;excerpt:string}[]}>('/rid/reference',session,'POST',{query},signal);
