@@ -48,13 +48,16 @@ async function launchWorkerFixture(){
  const {PGlite}=await import('@electric-sql/pglite');
  const {createApp}=await import('../worker/src/http.ts');
  const {createNotifier}=await import('../worker/src/push.ts');
+ const {mintInvite}=await import('../worker/src/invites.ts');
  const fs=require('node:fs');
  const file=require('node:path').resolve(__dirname,'../worker/schema.sql');
  const db=new PGlite();
  await db.exec(fs.readFileSync(file,'utf8'));
+ await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
+ const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
  const fakeProvider={status:{androidReady:true,publicKey:'test-key'},send:async()=>201};
- const handler=createApp(database,{accessCode:invite,origins:[new URL(base).origin]},createNotifier(database,fakeProvider));
+ const handler=createApp(database,{inviteSigningKey:invite,origins:[new URL(base).origin]},createNotifier(database,fakeProvider));
  const pendingTasks=[];
  const ctx={waitUntil(task){pendingTasks.push(task);}};
  const handle=async route=>{
@@ -62,7 +65,7 @@ async function launchWorkerFixture(){
   const response=await handler(new Request(request.url(),{method:request.method(),headers:request.headers(),...(request.postData()?{body:request.postData()}:{})}),ctx);
   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:response.status===204?undefined:await response.text()});
  };
- return {handle, call:async()=> (await database.query('select status,offer,answer from riders.calls order by created_at'))[0],
+ return {handle, invites, call:async()=> (await database.query('select status,offer,answer from riders.calls order by created_at'))[0],
   close:async()=>{await Promise.allSettled(pendingTasks);await db.close();}};
 }
 
@@ -77,7 +80,7 @@ async function launchWorkerFixture(){
   const [a,b]=pages;
   await Promise.all(pages.map((p,i)=>p.goto(base).then(async()=>{
    await p.getByLabel('Adın').fill(i?'Deniz':'Ahmet');
-   await p.getByLabel('Davet kodu').fill(invite);
+   await p.getByLabel('Davet kodu').fill(worker?.invites[i]??invite);
    await p.getByRole('button',{name:'Katıl'}).click();
   })));
   await a.getByRole('button',{name:'Deniz'}).click();

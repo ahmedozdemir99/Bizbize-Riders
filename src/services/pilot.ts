@@ -46,3 +46,14 @@ export const isLiveInvite = (call: Call) => call.status === 'ringing' &&
   Number.isFinite(Date.parse(call.createdAt)) && Date.now() - Date.parse(call.createdAt) < 45_000;
 export const isDesktopWeb = () => !/iPhone|iPad|iPod/i.test(navigator.userAgent);
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+const INVITE_LINK = /^#davet=(r1\.[1-9][0-9]{9}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43})$/;
+export function takePilotInvite(): string | null {
+  const url = new URL(location.href);
+  if (!/^#davet(?:=|$)/.test(url.hash)) return null;
+  const code = INVITE_LINK.exec(url.hash)?.[1] ?? null;
+  // Keep the code only in this view. Never persist it or leave it in the address bar.
+  url.hash = '';
+  history.replaceState(history.state, '', url);
+  return code;
+}

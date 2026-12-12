@@ -34,6 +34,10 @@ async function showPush(raw){
     data:{type:data.type,callId,groupCallId,chatId:typeof data.chatId==='string'?data.chatId:null,expiresAt:data.expiresAt},
     actions:ringing?[{action:'open',title:'Aramayı aç'},...(callId?[{action:'reject',title:'Reddet'}]:[])]:[{action:'open',title:terminal?'Aramayı görüntüle':'Sohbeti aç'}]
   });
+  if(data.type==='test') {
+    const clients=await self.clients.matchAll({type:'window'});
+    for(const client of clients) client.postMessage({type:'RIDERS_TEST_PUSH_RECEIVED'});
+  }
 }
 self.addEventListener('push',event=>{
   let data;try{data=event.data?.json();}catch{return;}

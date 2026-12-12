@@ -149,6 +149,7 @@ export function createNotifier(db:Database,provider:PushProvider):Notifier {
   };
 }
 export async function cleanOutbox(db:Database) {
+  await db.query('select riders.purge_expired_smoke()');
   await db.query(`with outbox as (
     delete from riders.outbox where id in(select id from riders.outbox where expiry<now()-interval '1 hour' limit 500)
   ), limits as (

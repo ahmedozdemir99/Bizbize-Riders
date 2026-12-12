@@ -18,5 +18,11 @@ async function click(data,action=''){let pending;handlers.notificationclick({not
  await click({callId:'fresh'},'reject');assert.equal(messages[0].action,'reject');assert.equal(messages[0].callId,'fresh');
  self.testWindows=[];await click({callId:'fresh',url:'https://evil.test/'},'open');assert.equal(new URL(opened[0]).origin,'https://riders.test');assert.equal(new URL(opened[0]).searchParams.get('call'),'fresh');
  await push({type:'message',chatId:'global',body:'Yeni mesaj'});assert.equal(shown.at(-1).tag,'chat:global');
+ self.testWindows=[{postMessage(data){messages.push(data);}}];
+ await push({type:'test',title:'Deneme'});assert.equal(shown.at(-1).title,'Deneme');
+ assert.equal(messages.at(-1).type,'RIDERS_TEST_PUSH_RECEIVED');
+ const count=messages.length;
+ self.registration.showNotification=async()=>{throw Error('Permission denied');};
+ await assert.rejects(push({type:'test'}));assert.equal(messages.length,count,'failed display must not report receipt');
  console.log('PASS: user-visible expired/cancelled pushes, out-of-order call suppression, notification expiry, call actions, dismissal, same-origin routing and cold-start deep link');
 })().catch(error=>{console.error(error);process.exit(1)});

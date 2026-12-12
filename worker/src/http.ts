@@ -1,8 +1,9 @@
 import type { Database, Row } from './db';
 import * as dbCalls from './db';
 import type { Notifier } from './push';
+import {verifyInvite} from './invites';
 
-export type Settings={accessCode:string;origins:string[]};
+export type Settings={inviteSigningKey:string;origins:string[]};
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -16,11 +17,6 @@ export async function hash(value:string) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value))));
 }
 const hex=(value:Uint8Array)=>Array.from(value,b=>b.toString(16).padStart(2,'0')).join('');
-async function safeEqual(a:string,b:string) {
-  const [x,y]=await Promise.all([hash(a),hash(b)]);let d=0;
-  for(let i=0;i<x.length;i++)d|=x.charCodeAt(i)^y.charCodeAt(i);
-  return d===0;
-}
 async function readBody(req:Request,size=102400) {
   if(!/^application\/json(?:\s*;.*)?$/i.test(req.headers.get('content-type')||''))throw new InputError(415,'json_required');
   if(Number(req.headers.get('content-length')||0)>size)throw new InputError(413,'body_too_large');
@@ -72,17 +68,18 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
       }
       if(path==='/v1/push'&&method==='GET')return send(notifier.status);
       if(path==='/v1/session'&&method==='POST'){
-        if(settings.accessCode.length<24)return send({error:'signup_not_configured'},503);
+        if(settings.inviteSigningKey.length<24)return send({error:'signup_not_configured'},503);
         const body=await readBody(req,2048);
-        // The shared invite must be high-entropy. Invalid attempts never wake Neon.
-        if(typeof body.accessCode!=='string'||body.accessCode.length>256||!await safeEqual(body.accessCode,settings.accessCode))return send({error:'invalid_access_code'},401);
+        const invite=await verifyInvite(body.accessCode,settings.inviteSigningKey);
+        // Invalid signatures and expired invites never wake Neon. Admin key is never accepted here.
+        if(!invite)return send({error:'invalid_or_expired_invite'},401);
         const ip=req.headers.get('CF-Connecting-IP')||'local';
-        if(!await dbCalls.rateLimit(db,'signup:'+await hash(settings.accessCode+'|'+ip),8))return send({error:'rate_limited'},429);
+        if(!await dbCalls.rateLimit(db,'signup:'+await hash(settings.inviteSigningKey+'|'+ip),8))return send({error:'rate_limited'},429);
         const name=typeof body.name==='string'?body.name.trim():'';
         if(name.length<2||name.length>48||/[\x00-\x1f\x7f]/.test(name))return send({error:'invalid_name'},400);
         const token=hex(crypto.getRandomValues(new Uint8Array(32)));
-        const user=await dbCalls.register(db,name,await hash(token));
-        return user ? send({token,user},201) : send({error:'pilot_full'},409);
+        const user=await dbCalls.register(db,name,await hash(token),invite);
+        return user ? send({token,user},201) : send({error:'invite_used_or_unavailable'},409);
       }
       if(!path.startsWith('/v1/'))return send({error:'not_found'},404);
       const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
@@ -92,7 +89,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
       const uid=user.id as string;
       const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
       if(path==='/v1/session'){
-        if(method==='GET')return send({user});
+        if(method==='GET')return send({user:{id:uid,name:user.name}});
         if(method==='DELETE') {
           await db.query(`with revoked as (delete from riders.sessions where token_hash=$1 returning user_id)
             delete from riders.subscriptions where user_id in(select user_id from revoked)`,[tokenHash]);
@@ -148,6 +145,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
         }
       }
       if(path==='/v1/push'&&method==='POST'){
+        if(user.smoke_group)return send({error:'push_unavailable_in_smoke'},403);
         const body=await readBody(req,16384);
         const [status,result]=await notifier.request(uid,origin,body);
         return send(result,status);

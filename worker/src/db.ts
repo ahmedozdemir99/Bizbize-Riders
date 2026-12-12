@@ -1,3 +1,4 @@
+import type {Invite} from './invites';
 export type Row=Record<string,any>;
 export interface Database { query(sql:string, values?:unknown[]):Promise<Row[]>; }
 
@@ -9,17 +10,12 @@ const activeCall=`((status='ringing' and expires_at>now()) or (status='connected
 
 export const first=async (promise:Promise<Row[]>):Promise<Row|undefined>=>(await promise)[0];
 export async function sessionOwner(db:Database,hash:string) {
-  return first(db.query(`select u.id,u.name from riders.sessions s join riders.users u on u.id=s.user_id
-  where s.token_hash=$1 and s.expires_at>now()`,[hash]));
+  return first(db.query(`select u.id,u.name,u.smoke_group from riders.sessions s join riders.users u on u.id=s.user_id
+  where s.token_hash=$1 and s.expires_at>now() and (u.purge_after is null or u.purge_after>now())`,[hash]));
 }
-export async function register(db:Database,name:string,hash:string) {
-  return first(db.query(`with person as (
-    insert into riders.users(id,name)
-    select $1::uuid,$2::text
-    where (select count(*) from riders.users)<200 returning id,name
-  ), session as (
-    insert into riders.sessions(token_hash,user_id) select $3,id from person
-  ) select id,name from person`,[crypto.randomUUID(),name,hash]));
+export async function register(db:Database,name:string,hash:string,invite:Invite) {
+  return first(db.query(`select id,name from riders.redeem_invite($1,$2,$3,$4,$5,$6)`,
+    [crypto.randomUUID(),name,hash,invite.digest,invite.expiresAt,invite.smokeGroup]));
 }
 export async function rateLimit(db:Database,key:string,perMinute:number) {
   const entry=await first(db.query(`insert into riders.rate_limits(rate_key,minute,count)
@@ -32,7 +28,9 @@ export async function rateLimit(db:Database,key:string,perMinute:number) {
   return !!entry;
 }
 export async function peers(db:Database,uid:string) {
-  return db.query(`select id,name from riders.users where id<>$1 order by lower(name),id limit 199`,[uid]);
+  return db.query(`select peer.id,peer.name from riders.users peer join riders.users caller
+    on caller.smoke_group is not distinct from peer.smoke_group where caller.id=$1 and peer.id<>$1
+    and (peer.purge_after is null or peer.purge_after>now()) order by lower(peer.name),peer.id limit 199`,[uid]);
 }
 export async function messages(db:Database,uid:string,peer:string) {
   const rows=await db.query(`select ${messageCols} from riders.messages
@@ -42,7 +40,10 @@ export async function messages(db:Database,uid:string,peer:string) {
 }
 export async function message(db:Database,uid:string,peer:string,body:string) {
   return first(db.query(`insert into riders.messages(id,sender_id,recipient_id,body)
-    select $1,$2,$3,$4 where exists(select 1 from riders.users where id=$3)
+    select $1,$2,$3,$4 where exists(
+      select 1 from riders.users peer join riders.users caller on caller.smoke_group is not distinct from peer.smoke_group
+      where caller.id=$2 and peer.id=$3 and (peer.purge_after is null or peer.purge_after>now())
+        and (caller.purge_after is null or caller.purge_after>now()))
     returning ${messageCols}`,[crypto.randomUUID(),uid,peer,body]));
 }
 export async function calls(db:Database,uid:string,peer:string|null) {

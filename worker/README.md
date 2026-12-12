@@ -7,13 +7,15 @@ tarayıcıya verilen PostgreSQL bilgisi yoktur.
 
 ## Yayın
 
-1. Riders'a ayrılmış Neon veritabanında `schema.sql` çalıştırılır. Worker
+1. Riders'a ayrılmış yeni Neon veritabanında `schema.sql` ve ardından
+   `migrations/001_invites.sql` uygulanır. Mevcut Riders veritabanında
+   yalnızca `migrations/001_invites.sql` gerekir. Worker
    bağlantı bilgileri yalnızca `riders` şemasını gören, bu uygulamaya
    ayrılmış kullanıcıya ait olmalı; mümkünse DB sahibi kullanılmaz.
 2. Worker secret alanları: `DATABASE_URL` (TLS zorunlu, Neon PostgreSQL
-   bağlantı bilgisi), `RIDERS_ACCESS_CODE` (en az 24 karakter;
-   kriptografik rastgele, örneğin 24 bayt hex). Davet kodu yalnızca
-   güvenilen pilot katılımcılarına verilir.
+   bağlantı bilgisi), `RIDERS_INVITE_SIGNING_KEY` (yeni, en az 24 karakterli kriptografik
+   rastgele, örneğin 32 bayt hex). Eski `RIDERS_ACCESS_CODE` tekrar
+   kullanılmaz ve kullanıcıya imza anahtarı verilmez.
 3. Android push için ayrı Firebase projesinin kısıtlı FCM gönderici
    hesabı `FCM_SERVICE_ACCOUNT_JSON` Worker secret'ına bağlanır.
    Firebase projesi Android paketinin kayıtlı FCM projesiyle eşleşir.
@@ -29,18 +31,34 @@ tarayıcıya verilen PostgreSQL bilgisi yoktur.
    hesapla akışları doğrula. `GET /v1/push` yalnızca mevcut
    yapılandırmayı gösterir, gerçek cihaz teslimini doğrulamaz.
 
-Veritabanı ve davet kodu yalnızca Worker'a, Firebase gönderici anahtarı
+Veritabanı ve davet imza anahtarı yalnızca Worker'a, Firebase gönderici anahtarı
 yalnızca Worker'a girilir. Anahtarları GitHub, sürüm dosyaları, örnek
-`.env`, APK veya sohbet içine eklemeyin. Pilot IP oran sınırı davet
-koduyla tuzlanmış özeti kullanır; API yanıtları veritabanı veya kimlik
+`.env`, APK veya sohbet içine eklemeyin. Pilot IP oran sınırı imza
+anahtarıyla tuzlanmış özeti kullanır; API yanıtları veritabanı veya kimlik
 hatası ayrıntılarını dışarı vermez.
+
+## Tek kullanımlık davet
+
+`npm run invite -- 30`, yetkili operatörün yerel ortamındaki
+`RIDERS_INVITE_SIGNING_KEY` veya özel `RIDERS_SIGNING_KEY_FILE` yolunu
+kullanır. Yazdığı anahtar değil, **tek kullanımlık 30 dakikalık r1
+davetidir**; azami süre bir gündür. Aynı davet iki cihazda kullanılamaz,
+her katılımcıya ayrı davet hazırlanır. Daveti URL kullanıyorsanız sorgu
+parametresi değil fragment olarak paylaşın. Var olan bearer oturumlarının
+süresi ve kullanıcı kimlikleri yeni davete geçerken değişmez.
+
+`RIDERS_API_URL` ile `npm run smoke` yalnızca izinli pilot API'ye karşı
+yürütülür. Sentetik hesaplar ayrı, gizli bir grupta oluşur; gerçek kullanıcıların
+kişi listesine girmez, başka grupla iletişim kuramaz, gerçek push aboneliği
+oluşturamaz. Senaryo 5 dakikada sona erer, oturumları test sonu iptal eder,
+kayıtlar sonraki bakımda temizlenir. Eski sürüme dönmeden önce sentetik
+grupların temizlendiğinden emin olun; ilk Worker sürümü grup ayrımını bilmiyordu.
 
 ## Kapsam
 
-- Davet koduyla ayrı kullanıcı ve rastgele bearer oturum anahtarı.
-  Hızlı pilot kurulumu içindir; parola/e-posta kurtarma, ve kullanıcı
-  başına ayrı tek kullanımlık davet yoktur. Kodu paylaşan biri yeni
-  pilot hesabı oluşturabilir. Kimlik/cihaz taşıma henüz yoktur.
+- Tek kullanımlık imzalı davetle ayrı kullanıcı ve rastgele bearer
+  oturum anahtarı. Hızlı pilot kurulumu içindir; parola/e-posta kurtarma
+  ve kimlik/cihaz taşıma henüz yoktur.
 - Doğrulanmış katılımcılar arasında birebir metin mesajı, ses/görüntü
   için WebRTC teklifi, cevap, ICE ve arama durumunu aktarma. SDP ve
   mesajlar yalnızca kayıtlı iki katılımcıya görünür. Bu, WhatsApp

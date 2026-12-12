@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Bell, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2 } from 'lucide-react';
+import { ArrowLeft, Bell, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy } from 'lucide-react';
 import { BrandLogo } from './components/BrandLogo';
-import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
+import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
 import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
 import { isRidersAndroid, ridersAndroid, type AndroidIntent } from './services/androidPush';
 
@@ -33,6 +33,7 @@ export default function Pilot() {
   const [draft,setDraft] = useState('');
   const [userName,setUserName] = useState('');
   const [accessCode,setAccessCode] = useState('');
+  const [linkLoaded,setLinkLoaded] = useState(false);
   const [busy,setBusy] = useState('');
   const [notice,setNotice] = useState('');
   const [online,setOnline] = useState<boolean | null>(null);
@@ -50,6 +51,10 @@ export default function Pilot() {
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const remoteMedia = useRef<HTMLVideoElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+  const uninstalledIphone = !isDesktopWeb()&&!isInstalled();
+  const uninstalledAndroid = /Android/i.test(navigator.userAgent)&&!isRidersAndroid()&&!isInstalled();
+  const testPushReceipt = useRef(0);
   const localMedia = useRef<HTMLVideoElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -66,22 +71,50 @@ export default function Pilot() {
     mounted.current=true;
     return () => { mounted.current=false; clearRtc(); };
   },[]);
+  useEffect(()=>{
+    const getInvite=()=>{
+      const code=takePilotInvite();
+      if(!session&&code){setAccessCode(code);setLinkLoaded(true);}
+    };
+    getInvite();
+    window.addEventListener('hashchange',getInvite);
+    return()=>window.removeEventListener('hashchange',getInvite);
+  },[session]);
   useEffect(()=>{ if(localMedia.current)localMedia.current.srcObject=media.local??null; },[media.local]);
   useEffect(()=>{ if(remoteMedia.current){remoteMedia.current.srcObject=media.remote??null; void remoteMedia.current.play().catch(()=>{});} },[media.remote,media.local]);
   useEffect(()=>{ bottom.current?.scrollIntoView({block:'nearest'}); },[messages.length,peerId]);
 
   async function authSubmit(event: FormEvent) {
     event.preventDefault();
-    if(busyRef.current)return;
+    if(busyRef.current||uninstalledIphone)return;
     setNotice('');busyRef.current=true;setBusy('auth');
     try {
       const result=await api<Session>('/session',null,'POST',{name:userName.trim(),accessCode:accessCode.trim()});
       if(typeof result.token!=='string'||typeof result.user?.id!=='string')throw new Error('Session invalid');
-      writePilotSession(result);setSession(result);setAccessCode('');
-    } catch(error){ setNotice(errorLabel(error,'Giriş yapılamadı. İnternet bağlantını kontrol et.')); }
+      writePilotSession(result);setSession(result);setAccessCode('');setLinkLoaded(false);
+    } catch(error){
+      if(error instanceof PilotError && error.code==='invalid_or_expired_invite')setNotice('Davet kodu geçersiz veya süresi dolmuş. Yeni bir davet iste.');
+      else if(error instanceof PilotError && error.code==='invite_used_or_unavailable')setNotice('Bu davet kullanılmış veya artık geçerli değil. Yeni bir davet iste.');
+      else setNotice(errorLabel(error,'Giriş yapılamadı. İnternet bağlantını kontrol et.'));
+    }
     finally{busyRef.current=false;setBusy('');}
   }
 
+  async function copyInvite() {
+    if(!accessCode)return;
+    try {
+      await navigator.clipboard.writeText(accessCode.trim());
+      setNotice('Davet kodu kopyalandı.');
+    } catch {
+      const input=codeField.current;
+      if(input){
+        input.type='text';input.focus();input.select();
+        const hide=()=>{input.type='password';};
+        input.addEventListener('blur',hide,{once:true});
+      }
+      setNotice('Kodu seçtim. Telefonun kopyalama seçeneğini kullan.');
+    }
+  }
   async function conversation(id: string) {
     if(!session)return;
     const result=await api<{messages:Message[]}>('/messages'+peerQuery(id),session);
@@ -106,7 +139,11 @@ export default function Pilot() {
     try {
       if(action==='enable'){await enablePilotPush(session);setNotice('Bildirimler bu telefonda açıldı.');}
       else if(action==='disable'){await disablePilotPush(session);setNotice('Bildirimler bu telefonda kapandı.');}
-      else {const result=await testPilotPush(session);setNotice(result.accepted?'Deneme gönderildi. Bu telefona ulaştığını kontrol et.':'Deneme bildirimi gönderilemedi.');}
+      else {
+        const sentAt=Date.now();
+        const result=await testPilotPush(session);
+        if(testPushReceipt.current<sentAt)setNotice(result.accepted?'Deneme gönderildi. Telefonunun bildirimlerine bak.':'Deneme bildirimi gönderilemedi.');
+      }
     }catch(error){setNotice(error instanceof Error && !(error instanceof PilotError) ? error.message : 'Bildirim işlemi tamamlanamadı.');}
     finally{busyRef.current=false;setBusy('');}
   }
@@ -179,7 +216,7 @@ export default function Pilot() {
   }
 
   async function signOut() {
-    if(!session || busyRef.current)return;
+    if(!session || busyRef.current || !confirm('Bu telefonda oturum kapanacak. Yeniden katılmak için yeni bir davet gerekir. Çıkılsın mı?'))return;
     busyRef.current=true;setBusy('logout');
     await hangUp();
     await disablePilotPush(session).catch(()=>{});
@@ -202,7 +239,7 @@ export default function Pilot() {
         if(Date.now()>=nextPeers){
           const listed=await api<{peers:Rider[]}>('/peers',me);
           if(stopped)return;
-          setPeers(listed.peers);nextPeers=Date.now()+8_000;
+          setPeers(listed.peers);nextPeers=Date.now()+24_000;
           const notifications=pending.current;
           for(let i=notifications.length-1;i>=0;i--){
             const notification=notifications[i];
@@ -245,7 +282,7 @@ export default function Pilot() {
               if(found.answer&&found.callerId===me.user.id&&!own.pc.remoteDescription){
                 await own.pc.setRemoteDescription(found.answer);setCallStatus('Bağlanıyor…');
               }
-              if(own.pc.remoteDescription){
+              if(own.pc.remoteDescription && own.pc.connectionState!=='connected'){
                 const {signals}=await api<{signals:Signal[]}>(callPath(found.id)+'/signals',me);
                 for(const signal of signals)if(signal.senderId!==me.user.id&&!own.signalIds.has(signal.id)&&rtc.current===own){
                   own.signalIds.add(signal.id);await own.pc.addIceCandidate(signal.candidate).catch(()=>{});
@@ -254,11 +291,15 @@ export default function Pilot() {
             }
           }
         }
-        if(target && !stopped) await conversation(target);
+        if(target && !stopped && !document.hidden && !rtc.current) await conversation(target);
       }catch(error){if(!stopped){setOnline(false);if(error instanceof PilotError && error.status===401)setNotice('Oturum süresi doldu. Çıkış yapıp yeniden gir.');}}
       finally {
         refreshing=false;
-        if(!stopped)timer=setTimeout(refresh,document.hidden&&!rtc.current?6500:rtc.current?850:peerRef.current?1700:2600);
+        if (!stopped && (!document.hidden || rtc.current)) {
+          // Push handles background alerts; poll only while visible or in a call.
+          const interval=rtc.current?(rtc.current.pc.connectionState==='connected'?3500:1200):(peerRef.current?5500:7000);
+          timer=setTimeout(refresh,interval);
+        }
       }
     }
     const wake=()=>{clearTimeout(timer);void refresh();};
@@ -269,7 +310,13 @@ export default function Pilot() {
       for(const key of ['call','chat','action','groupCall'])url.searchParams.delete(key);
       history.replaceState(null,'',url);
     }
-    const onSW=(event:MessageEvent)=>{if(event.data?.type==='NOTIFICATION_INTENT')collect(event.data);};
+    const onSW=(event:MessageEvent)=>{
+      if(event.data?.type==='NOTIFICATION_INTENT')collect(event.data);
+      if(event.data?.type==='RIDERS_TEST_PUSH_RECEIVED'&&event.source===navigator.serviceWorker.controller){
+        testPushReceipt.current=Date.now();
+        setNotice('Deneme bildirimi bu telefona ulaştı.');
+      }
+    };
     const onNative=(intent:Intent)=>{if(intent.callId||intent.chatId)collect(intent);else void ridersAndroid.pending().then(collect).catch(()=>{});};
     navigator.serviceWorker?.addEventListener('message',onSW);
     document.addEventListener('visibilitychange',wake);
@@ -297,10 +344,14 @@ export default function Pilot() {
       </header>
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-orange-900 bg-zinc-950 p-3 text-sm text-orange-100" role="status">{notice}</p>}
       {!session?<form className="my-12 space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
-        <h2 className="text-2xl">Sürüşe katıl</h2><p className="text-sm text-zinc-400">Adını ve sana verilen özel davet kodunu yaz.</p>
+        <h2 className="text-2xl">Sürüşe katıl</h2>
+        <p className="text-sm text-zinc-400">{linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
+        {uninstalledIphone&&<p className="rounded-lg border border-orange-900 bg-orange-950/30 p-3 text-sm text-orange-100">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
+        {uninstalledAndroid&&<p className="text-sm text-zinc-400">Kısayol için Chrome’da ⋮ → Ana ekrana ekle.</p>}
         <label className="block text-sm">Adın<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" required maxLength={40} autoComplete="nickname" value={userName} onChange={e=>setUserName(e.target.value)}/></label>
-        <label className="block text-sm">Davet kodu<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" value={accessCode} onChange={e=>setAccessCode(e.target.value)}/></label>
-        <button className="biker-btn w-full rounded-xl bg-orange-700 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy}> {busy==='auth'?'Bağlanıyor…':'Katıl'}</button>
+        <label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);setLinkLoaded(false);}}/></label>
+        {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
+        <button className="biker-btn w-full rounded-xl bg-orange-700 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="flex items-center justify-between px-2 py-3 text-xs text-zinc-400"><span className="truncate">{session.user.name}</span><span>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı kesildi'}</span></div>
         {pushOpen&&<section aria-label="Bildirim ayarları" className="mb-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">

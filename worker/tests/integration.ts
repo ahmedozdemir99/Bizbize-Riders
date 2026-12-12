@@ -5,10 +5,13 @@ import {PGlite} from '@electric-sql/pglite';
 import {createApp} from '../src/http';
 import {createNotifier,createProvider,type PushProvider} from '../src/push';
 import type {Database} from '../src/db';
+import {mintInvite,verifyInvite} from '../src/invites';
 
 const storage=new PGlite();
 const schema=await readFile(new URL('../schema.sql',import.meta.url),'utf8');
 await storage.exec(schema);await storage.exec(schema);
+const inviteMigration=await readFile(new URL('../migrations/001_invites.sql',import.meta.url),'utf8');
+await storage.exec(inviteMigration);await storage.exec(inviteMigration);
 const db:Database={async query(text,values=[]){return (await storage.query(text,values)).rows as any[];}};
 const deliveries:Array<{address:string;payload:Record<string,any>;ttl:number}>=[];
 const fakePush:PushProvider={
@@ -17,7 +20,7 @@ const fakePush:PushProvider={
 };
 const notifier=createNotifier(db,fakePush);
 const accessCode='testing-ONLY-black-dry-snow-rain';
-const app=createApp(db,{accessCode,origins:['https://riders-pilot.test']},notifier);
+const app=createApp(db,{inviteSigningKey:accessCode,origins:['https://riders-pilot.test']},notifier);
 const ctx={pending:[] as Promise<unknown>[],waitUntil(p:Promise<unknown>){this.pending.push(p);}};
 async function call(path:string,method='GET',body?:unknown,token?:string,origin='https://localhost') {
  const res=await app(new Request('https://api-pilot.test/v1'+path,{
@@ -35,14 +38,18 @@ assert.equal((await call('/health')).status,200);
 assert.equal((await call('/peers')).status,401);
 assert.equal((await call('/session','POST',{name:'Trial',accessCode:'wrong'})).status,401);
 assert.equal((await call('/session','POST',{name:'Trial',accessCode},undefined,'https://attacker.test')).status,403);
+assert.equal((await call('/session','POST',{name:'Trial',accessCode})).status,401,'admin secret must not create accounts');
+const issued=()=>mintInvite(accessCode,Date.now()+600000);
+const usedInvite=await issued();
 const people=[];
 for (const name of ['Aylin','Baran','Cem']) {
- const registration=await call('/session','POST',{name,accessCode});
+ const registration=await call('/session','POST',{name,accessCode:name==='Aylin'?usedInvite:await issued()});
  assert.equal(registration.status,201,JSON.stringify(registration));
  assert.match(registration.value.token,/^[a-f0-9]{64}$/);
  assert.equal(registration.value.user.name,name);
  people.push(registration.value);
 }
+assert.equal((await call('/session','POST',{name:'Second device',accessCode:usedInvite})).status,409);
 const [a,b,c]=people;const aId=a.user.id,bId=b.user.id,cId=c.user.id;
 const hashes=await db.query('select token_hash from riders.sessions');
 assert.equal(hashes.length,3);assert(!hashes.some(x=>people.some(p=>x.token_hash===p.token)));
@@ -137,6 +144,46 @@ assert.equal((await call('/session','DELETE',undefined,c.token)).status,200);
 assert.equal((await call('/peers','GET',undefined,c.token)).status,401);
 assert.equal((await db.query('select id from riders.subscriptions where user_id=$1',[cId])).length,0);
 console.log('PASS: invite-only hashed bearer sessions, peer isolation, native+iPhone push routing, block/unsubscribe scope, two-user voice/video signaling, accept/reject/end/expire');
+
+const expiredInvite=await mintInvite(accessCode,Date.now()-2000);
+const longInvite=await mintInvite(accessCode,Date.now()+90000000);
+assert.equal(await verifyInvite(expiredInvite,accessCode),null);
+assert.equal(await verifyInvite(longInvite,accessCode),null);
+const tampered=usedInvite.slice(0,-7)+'AAAAAAA';
+assert.equal(await verifyInvite(tampered,accessCode),null);
+const group=crypto.randomUUID(), different=crypto.randomUUID();
+const expiry=Date.now()+600000;
+const smokeInvite=await mintInvite(accessCode,expiry,group);
+const concurrent=await Promise.all([
+  call('/session','POST',{name:'Smoke A',accessCode:smokeInvite}),
+  call('/session','POST',{name:'Smoke Replay',accessCode:smokeInvite})
+]);
+assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
+const x=concurrent.find(r=>r.status===201)!.value;
+const y=(await call('/session','POST',{name:'Smoke B',accessCode:await mintInvite(accessCode,expiry,group)})).value;
+const z=(await call('/session','POST',{name:'Smoke C',accessCode:await mintInvite(accessCode,expiry,different)})).value;
+assert(x.token&&y.token&&z.token);
+assert.deepEqual((await call('/peers','GET',undefined,x.token)).value.peers.map(u=>u.id),[y.user.id]);
+assert.deepEqual((await call('/peers','GET',undefined,z.token)).value.peers,[]);
+assert.deepEqual((await call('/peers','GET',undefined,a.token)).value.peers.map(u=>u.id).sort(),[bId,cId].sort());
+assert.equal((await call('/messages','POST',{peerId:aId,text:'Isolated'},x.token)).status,404);
+assert.equal((await call('/messages','POST',{peerId:x.user.id,text:'Isolated'},a.token)).status,404);
+assert.equal((await call('/messages','POST',{peerId:z.user.id,text:'Isolated'},x.token)).status,404);
+assert.equal((await call('/calls','POST',{peerId:aId,kind:'audio',offer},x.token)).status,409);
+assert.equal((await call('/calls','POST',{peerId:x.user.id,kind:'audio',offer},a.token)).status,409);
+assert.equal((await push('android-subscribe',{token:'test:smoke012345678901234'},x.token)).status,403);
+assert.equal((await call('/messages','POST',{peerId:y.user.id,text:'Synthetic only'},x.token)).status,201);
+const smokeCall=await call('/calls','POST',{peerId:y.user.id,kind:'audio',offer},x.token);
+assert.equal(smokeCall.status,201);
+await drain();
+await db.query(`update riders.users set purge_after=now()-interval '1 second' where smoke_group=$1`,[group]);
+assert.equal((await call('/peers','GET',undefined,x.token)).status,401);
+await db.query('select riders.purge_expired_smoke()');
+assert.equal((await db.query('select id from riders.users where smoke_group=$1',[group])).length,0);
+assert.equal((await db.query('select id from riders.calls where id=$1',[smokeCall.value.call.id])).length,0);
+assert.equal((await call('/session','GET',undefined,a.token)).status,200);
+assert.equal((await call('/session','GET',undefined,z.token)).status,200);
+console.log('PASS: one-time expiring signed invite, concurrent replay rejected, cohort isolation, automatic synthetic expiry/purge');
 
 const vapid=createECDH('prime256v1');vapid.generateKeys();
 const privateKey=vapid.getPrivateKey().toString('base64url');
