@@ -372,11 +372,13 @@
 .riders-pilot-skin textarea::selection,.riders-pilot-skin input::selection {background:#9a3a65;color:#fff;}
 .riders-pilot-skin ::-webkit-scrollbar-thumb {background:#78577f;}
 
-/* The motorcycle is painted into the garage card; controls always remain in front. */
+/* A faint illustration in the upper corner, never behind the garage actions. */
+.riders-garage-bike-plate {
+  display:grid;place-items:center;align-self:center;min-height:4rem;
+  width:clamp(7rem,35vw,12rem);padding:.2rem;
+}
 .riders-garage-bike {
-  position:absolute;pointer-events:none;z-index:-1;right:-.25rem;bottom:.3rem;
-  width:clamp(16rem,84%,31rem);height:auto;opacity:.62;
-  mask-image:linear-gradient(90deg,transparent 0%,#000 18%);
+  display:block;pointer-events:none;width:100%;height:auto;opacity:.51;
 }
 .riders-bike-ground {stroke:#709ed4;stroke-width:1.15;opacity:.44;}
 .riders-bike-speed {stroke:#a76897;stroke-width:2.2;opacity:.58;}
@@ -394,7 +396,6 @@
 .riders-bike-shine {stroke:#e2a4c7;stroke-width:1.9;}
 .riders-bike-cockpit {fill:#2b3958;stroke:#91b6df;stroke-width:2.1;}
 .riders-bike-lights {stroke:#aed8ff;stroke-width:2.6;}
-@media(min-width:650px){.riders-garage-bike{right:1.5rem;bottom:-.45rem;opacity:.66;}}
 
 /* Tactile, filled controls in the header and bottom dock. */
 .riders-head-controls {gap:.34rem;}

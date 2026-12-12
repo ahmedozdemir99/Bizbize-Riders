@@ -2,14 +2,12 @@ import type {Rider} from '../services/pilot';
 import { ChainEdge,GarageMotorcycle } from './RidersMotifs';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { PilotNewChatButton } from './PilotInbox';
-import { BrandLogo } from './BrandLogo';
 
 export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent}:{
   name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;onNewChat:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
-    <GarageMotorcycle/>
     <ChainEdge/>
     <div className="riders-garage-body">
       <div className="min-w-0">
@@ -17,7 +15,7 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
         <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
         <p className="mt-2 max-w-full break-words text-sm text-[#d1dff4]">Selam, {name}.</p>
       </div>
-      <BrandLogo className="riders-garage-logo h-20 w-20 rounded-2xl sm:h-28 sm:w-28"/>
+      <div className="riders-garage-bike-plate" aria-hidden="true"><GarageMotorcycle/></div>
     </div>
     <div className="riders-garage-footer">
       <span className="riders-online" role="status"><span aria-hidden="true" data-connected={online===true}/>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı yok'}</span>
