@@ -55,7 +55,7 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
    });
    await page.goto(url);
    const card=page.getByRole('article',{name:'Güzergâh hava tahmini'});
-   const launcher=page.getByRole('banner').getByRole('button',{name:'Güzergâh hava tahmini',exact:true});
+   const launcher=page.locator('header.riders-pilot-header').getByRole('button',{name:'Güzergâh hava tahmini',exact:true});
    await launcher.waitFor();
    assert.equal(await card.count(),0);
    await launcher.click();
