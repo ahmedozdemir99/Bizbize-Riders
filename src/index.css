@@ -371,3 +371,27 @@
 .riders-pilot-skin .biker-input:focus-within {border-color:#7cb9ee;}
 .riders-pilot-skin textarea::selection,.riders-pilot-skin input::selection {background:#9a3a65;color:#fff;}
 .riders-pilot-skin ::-webkit-scrollbar-thumb {background:#78577f;}
+
+/* The motorcycle is painted into the garage card; controls always remain in front. */
+.riders-garage-bike {
+  position:absolute;pointer-events:none;z-index:-1;right:-.25rem;bottom:.3rem;
+  width:clamp(16rem,84%,31rem);height:auto;opacity:.62;
+  mask-image:linear-gradient(90deg,transparent 0%,#000 18%);
+}
+.riders-bike-ground {stroke:#709ed4;stroke-width:1.15;opacity:.44;}
+.riders-bike-speed {stroke:#a76897;stroke-width:2.2;opacity:.58;}
+.riders-bike-rubber {fill:#0d1428;stroke:#6480ac;stroke-width:4;}
+.riders-bike-rim {stroke:#92c3f4;stroke-width:2.7;}
+.riders-bike-spokes {stroke:#597da9;stroke-width:2;}
+.riders-bike-disc {fill:#1c3049;stroke:#779cc6;stroke-width:2;}
+.riders-bike-hub {fill:#b0cfff;}
+.riders-bike-frame {stroke:#719cc9;stroke-width:4.6;}
+.riders-bike-engine {fill:#1e304a;stroke:#83a9d3;stroke-width:2;}
+.riders-bike-fins {stroke:#a8c7e9;stroke-width:1.7;}
+.riders-bike-exhaust {stroke:#7b95b7;stroke-width:3.2;}
+.riders-bike-body {fill:#673558;stroke:#bb78a7;stroke-width:2.5;}
+.riders-bike-seat {fill:#242640;stroke:#809cc4;stroke-width:1.8;}
+.riders-bike-shine {stroke:#e2a4c7;stroke-width:1.9;}
+.riders-bike-cockpit {fill:#2b3958;stroke:#91b6df;stroke-width:2.1;}
+.riders-bike-lights {stroke:#aed8ff;stroke-width:2.6;}
+@media(min-width:650px){.riders-garage-bike{right:1.5rem;bottom:-.45rem;opacity:.66;}}

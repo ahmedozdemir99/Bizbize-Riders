@@ -1,5 +1,5 @@
 import type {Rider} from '../services/pilot';
-import { ChainEdge } from './RidersMotifs';
+import { ChainEdge,GarageMotorcycle } from './RidersMotifs';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
 import { PilotNewChatButton } from './PilotInbox';
 import { BrandLogo } from './BrandLogo';
@@ -9,6 +9,7 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
+    <GarageMotorcycle/>
     <ChainEdge/>
     <div className="riders-garage-body">
       <div className="min-w-0">
