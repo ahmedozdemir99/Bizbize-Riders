@@ -17,12 +17,12 @@ export function PilotAttachment({id,label,session}:{id:string;label:string;sessi
   finally{if(open.current)setBusy(false);}
  }
  return <div className="max-w-full space-y-2">
-  {!item?<button type="button" onClick={()=>void load()} disabled={busy} className="flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[#3b5573] px-3 text-left text-sm"><Paperclip size={17} className="shrink-0"/><span className="break-all">{busy?'Açılıyor…':label}</span></button>:<>
+  {!item?<button type="button" onClick={()=>void load()} disabled={busy} className="flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[#645044] px-3 text-left text-sm"><Paperclip size={17} className="shrink-0"/><span className="break-all">{busy?'Açılıyor…':label}</span></button>:<>
    {item.mime.startsWith('image/')&&<img src={item.url} alt={item.label} className="max-h-64 max-w-full rounded-lg object-contain"/>}
    {item.mime.startsWith('audio/')&&<audio src={item.url} controls preload="metadata" className="max-w-full" aria-label="Ses kaydı"/>}
    {item.mime.startsWith('video/')&&<video src={item.url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" aria-label={item.label}/>}
-   <a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3 text-sm" href={item.url} download={item.label}><Download size={16}/>İndir</a>
+   <a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#645044] px-3 text-sm" href={item.url} download={item.label}><Download size={16}/>İndir</a>
   </>}
-  {status&&<p role="status" className="text-xs text-[#b5e8ff]">{status}</p>}
+  {status&&<p role="status" className="text-xs text-[#ffd3a5]">{status}</p>}
  </div>;
 }

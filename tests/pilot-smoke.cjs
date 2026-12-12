@@ -55,7 +55,7 @@ async function launchWorkerFixture(){
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
- for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql'])
+ for(const migration of ['003_group_management.sql','004_direct_attachments.sql','005_ride_meetups.sql','006_direct_chat_extras.sql','007_personal_call_history.sql','008_live_location.sql'])
   await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations',migration),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
@@ -102,11 +102,11 @@ async function launchWorkerFixture(){
   await a.getByRole('button',{name:'Konum paylaş'}).click();
   await a.getByText(/Canlı takip açılmaz/).waitFor();
   await a.getByRole('button',{name:'Konumu gönder'}).click();
-  const locationLink=b.getByRole('link',{name:'Konumu haritada aç'});
+  const locationLink=b.getByRole('link',{name:'Konumu Google Maps’te aç'});
   await locationLink.waitFor();
   const locationUrl=new URL(await locationLink.getAttribute('href'));
-  assert.equal(locationUrl.hostname,'www.openstreetmap.org');
-  assert.equal(locationUrl.searchParams.get('mlat'),'41.01234');
+  assert.equal(locationUrl.hostname,'www.google.com');
+  assert.equal(locationUrl.searchParams.get('query'),'41.01234,39.76543');
   if(worker){
    await a.getByLabel('Dosya seç').setInputFiles({name:'rota.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.0 test ride route')});
    await a.getByRole('button',{name:'Dosyayı gönder',exact:true}).click();
@@ -159,6 +159,18 @@ async function launchWorkerFixture(){
    await hist.waitFor({state:'hidden'});
   }
 
+  await a.getByRole('button',{name:'Sürücülere dön'}).click();
+  assert.equal(await a.getByText('Sohbet yedeği',{exact:true}).count(),0);
+  await a.getByRole('button',{name:'Ayarlar',exact:true}).click();
+  await a.getByText('Sohbet yedeği',{exact:true}).waitFor();
+  await a.getByRole('button',{name:'Ayarlar',exact:true}).click();
+  await a.getByRole('button',{name:'Kişileri yönet'}).click();
+  await a.getByRole('button',{name:'Görünenleri seç'}).click();
+  a.once('dialog',x=>x.accept());
+  await a.getByRole('button',{name:'Seçilenleri kaldır (1)'}).click();
+  await a.getByRole('button',{name:'Gizlenenler (1)'}).click();
+  await a.getByRole('button',{name:'Görünenleri geri getir'}).click();
+  await a.getByRole('button',{name:'Gizlenenler (1)'}).waitFor({state:'hidden'});
   for(const p of pages)assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   console.log('PASS: two mobile browsers, bidirectional private text, actual browser WebRTC SDP offer/answer, hangup and reject, no horizontal overflow ('+(worker?'actual Worker handler + local PostgreSQL':'mocked REST')+').');

@@ -1,54 +1,122 @@
 import {useEffect,useRef,useState} from 'react';
-import {History,Phone,Video,X} from 'lucide-react';
-import {api,type Session} from '../services/pilot';
+import {History,Phone,Trash2,Video,X} from 'lucide-react';
+import {api,PilotError,type Session} from '../services/pilot';
 
 type Entry={
   id:string;peerId:string;peerName:string;kind:'audio'|'video';
   direction:'incoming'|'outgoing';status:'missed'|'rejected'|'cancelled'|'ended';
   createdAt:string;
 };
+type Selection={kind:'single';call:Entry}|{kind:'all'};
 const labels:Record<Entry['status'],string>={
   missed:'Cevapsız',rejected:'Reddedildi',cancelled:'İptal edildi',ended:'Sonlandı',
 };
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'});
+const historyPath='/call-history';
 
 export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
+  const lifecycle=useRef(0);
+  const mutation=useRef(false);
   const [calls,setCalls]=useState<Entry[]>([]);
   const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
   const [retry,setRetry]=useState(0);
+  const [selection,setSelection]=useState<Selection|null>(null);
+  const [working,setWorking]=useState(false);
+  const [message,setMessage]=useState('');
+  const [danger,setDanger]=useState(false);
+
   useEffect(()=>{
     const element=dialog.current;
     if(element&&!element.open)element.showModal();
     return ()=>{ if(element?.open)element.close(); };
   },[]);
   useEffect(()=>{
-    let alive=true;
-    api<{calls:Entry[]}>('/call-history',session)
-      .then(result=>{if(alive){setCalls(result.calls);setState('ready');}})
-      .catch(()=>{if(alive)setState('error');});
-    return ()=>{alive=false;};
+    const tag=++lifecycle.current;
+    api<{calls:Entry[]}>(historyPath,session)
+      .then(result=>{if(tag===lifecycle.current){setCalls(result.calls);setState('ready');}})
+      .catch(()=>{if(tag===lifecycle.current)setState('error');});
+    return ()=>{lifecycle.current++;};
   },[session,retry]);
-  return <dialog ref={dialog} aria-labelledby="riders-call-history" onCancel={onClose}
-    className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#3b5573] bg-[#101a2d] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
-    <header className="sticky top-0 flex items-start gap-3 border-b border-[#263954] bg-[#101a2d] p-4">
+
+  function ask(value:Selection) {
+    setSelection(value);setMessage('');setDanger(false);
+  }
+  async function remove() {
+    if(!selection||mutation.current)return;
+    const target=selection,tag=lifecycle.current;
+    mutation.current=true;setWorking(true);setMessage('');setDanger(false);
+    try{
+      const path=target.kind==='all'?historyPath:historyPath+'/'+encodeURIComponent(target.call.id);
+      try{await api<{removed:number}>(path,session,'DELETE');}
+      catch(error){
+        // An entry might have expired or been removed on the other device.
+        if(target.kind!=='single'||!(error instanceof PilotError)||error.status!==404)throw error;
+      }
+      if(tag!==lifecycle.current)return;
+      setSelection(null);
+      setCalls(existing=>target.kind==='all'?[]:existing.filter(call=>call.id!==target.call.id));
+      const success=target.kind==='all'?'Arama geçmişin temizlendi.':'Arama geçmişinden kaldırıldı.';
+      setMessage(success);
+      try {
+        const next=await api<{calls:Entry[]}>(historyPath,session);
+        if(tag===lifecycle.current)setCalls(next.calls);
+      } catch {if(tag===lifecycle.current)setMessage(success+' Listeyi yenilemek için pencereyi yeniden açabilirsin.');}
+    }catch{
+      if(tag===lifecycle.current){setDanger(true);setMessage('Arama geçmişi değiştirilemedi. Yeniden dene.');}
+    }finally{
+      mutation.current=false;
+      if(tag===lifecycle.current)setWorking(false);
+    }
+  }
+
+  return <dialog ref={dialog} aria-labelledby="riders-call-history"
+    onCancel={event=>{event.preventDefault();if(working)return;if(selection)setSelection(null);else onClose();}}
+    className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#645044] bg-[#151413] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
+    <header className="sticky top-0 flex items-start gap-3 border-b border-[#332b26] bg-[#151413] p-4">
       <History className="mt-1 text-orange-400" size={21} aria-hidden="true"/>
       <div className="min-w-0 flex-1"><h2 id="riders-call-history" className="text-lg font-semibold">Arama geçmişi</h2>
-      <p className="text-xs text-[#b2c5dd]">Son 50 arama · yalnızca senin kayıtların</p></div>
-      <button type="button" onClick={onClose} autoFocus aria-label="Arama geçmişini kapat" className="rounded-lg border border-[#3b5573] p-2"><X size={18}/></button>
+      <p className="text-xs text-[#d3c7bc]">Son 50 kayıt · yalnızca senin hesabında</p></div>
+      <button type="button" onClick={onClose} disabled={working} autoFocus aria-label="Arama geçmişini kapat"
+        className="rounded-lg border border-[#645044] p-2 disabled:opacity-50"><X size={18}/></button>
     </header>
-    <div className="p-4">
-      {state==='loading'&&<p role="status" className="text-sm text-[#c8daf0]">Yükleniyor…</p>}
+    <div className="space-y-3 p-4">
+      {state==='loading'&&<p role="status" className="text-sm text-[#e3d5c7]">Yükleniyor…</p>}
       {state==='error'&&<div className="space-y-3 text-sm"><p role="alert">Arama geçmişi alınamadı.</p>
       <button type="button" className="rounded-lg border border-zinc-600 px-3 py-2" onClick={()=>{setState('loading');setRetry(n=>n+1);}}>Tekrar dene</button></div>}
-      {state==='ready'&&(!calls.length?<p className="text-sm text-[#b2c5dd]">Henüz arama kaydı yok.</p>:
+      {message&&<p role={danger?'alert':'status'} className={danger?'text-sm text-red-200':'text-sm text-green-200'}>{message}</p>}
+      {state==='ready'&&calls.length>0&&!selection&&<div className="flex justify-end">
+        <button type="button" disabled={working} onClick={()=>ask({kind:'all'})}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-800 px-3 py-2 text-sm text-red-200 disabled:opacity-50">
+          <Trash2 size={16} aria-hidden="true"/> Tümünü temizle
+        </button>
+      </div>}
+      {selection&&<section aria-label="Arama kaydı kaldırma onayı" className="space-y-2 rounded-xl border border-red-800 bg-red-950/30 p-3">
+        <h3 className="break-words font-semibold">{selection.kind==='all'?'Arama geçmişin temizlensin mi?':selection.call.peerName+' ile bu arama kaldırılsın mı?'}</h3>
+        <p className="text-sm text-zinc-200">{selection.kind==='all'?'Geçmişteki tüm aramalar bu hesaptan kaldırılır.':'Bu kayıt yalnızca senin hesabından kaldırılır.'} Karşı tarafın geçmişi ve aktif aramalar değişmez.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={working} onClick={()=>{setSelection(null);setMessage('');}}
+            className="min-h-11 rounded-lg border border-zinc-600 px-3 py-2 text-sm disabled:opacity-50">Vazgeç</button>
+          <button type="button" disabled={working} onClick={()=>void remove()}
+            className="min-h-11 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            {working?'İşleniyor…':selection.kind==='all'?'Geçmişi temizle':'Kaydı kaldır'}
+          </button>
+        </div>
+      </section>}
+      {state==='ready'&&(!calls.length?<p className="text-sm text-[#d3c7bc]">Henüz arama kaydı yok.</p>:
         <ul className="divide-y divide-zinc-800">{calls.map(call=>{
           const Icon=call.kind==='video'?Video:Phone;
-          return <li key={call.id} className="flex items-center gap-3 py-3">
+          const when=Number.isFinite(Date.parse(call.createdAt))?date.format(new Date(call.createdAt)):'';
+          return <li key={call.id} className="flex items-center gap-2 py-3 sm:gap-3">
             <Icon size={18} aria-hidden="true" className="shrink-0 text-orange-400"/>
             <div className="min-w-0 flex-1"><p className="break-words font-medium">{call.peerName}</p>
-            <p className="text-xs text-[#b2c5dd]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p></div>
-            {Number.isFinite(Date.parse(call.createdAt))&&<time dateTime={call.createdAt} className="shrink-0 text-right text-xs text-[#b2c5dd]">{date.format(new Date(call.createdAt))}</time>}
+            <p className="text-xs text-[#d3c7bc]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p>
+            {when&&<time dateTime={call.createdAt} className="text-xs text-[#d3c7bc]">{when}</time>}</div>
+            <button type="button" disabled={!!selection||working} aria-label={call.peerName+' aramasını kaldır'+(when?', '+when:'')}
+              onClick={()=>ask({kind:'single',call})}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#645044] text-red-200 disabled:opacity-50">
+              <Trash2 size={17} aria-hidden="true"/>
+            </button>
           </li>;
         })}</ul>)}
     </div>

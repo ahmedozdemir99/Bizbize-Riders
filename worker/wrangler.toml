@@ -10,5 +10,5 @@ crons=["*/30 * * * *"]
 
 [[rules]]
 type="Text"
-globs=["**/002_private_groups.sql", "**/003_group_management.sql", "**/004_direct_attachments.sql", "**/005_ride_meetups.sql"]
+globs=["**/002_private_groups.sql", "**/003_group_management.sql", "**/004_direct_attachments.sql", "**/005_ride_meetups.sql", "**/006_direct_chat_extras.sql", "**/007_personal_call_history.sql", "**/008_live_location.sql"]
 fallthrough=true

@@ -31,6 +31,23 @@ export async function groupRequest(db:Database,uid:string,path:string,method:str
     }
     return null;
   }
+  if(path==='/v1/ride-groups/bulk-remove'&&method==='POST'){
+    const body=await read();
+    const ids=[body.archiveIds,body.leaveIds];
+    if(ids.some(list=>!Array.isArray(list)||list.length>70||list.some(id=>typeof id!=='string'||!uuid.test(id)))||
+      !ids.flat().length||ids.flat().length>70||new Set(ids.flat().map(id=>id.toLowerCase())).size!==ids.flat().length)
+      return [400,{error:'invalid_group_selection'}];
+    if(!await rateLimit(db,'ride-group-bulk:'+uid,5))return [429,{error:'rate_limited'}];
+    const result=await db.query(`with archived as (
+      update riders.ride_groups set archived_at=now() where id=any($2::uuid[]) and owner_id=$1 and archived_at is null returning id
+    ), removed_invites as (
+      delete from riders.ride_group_invites i using archived where i.group_id=archived.id
+    ), left_groups as (
+      delete from riders.ride_group_members m using riders.ride_groups g where m.group_id=g.id and m.user_id=$1
+        and g.id=any($3::uuid[]) and g.owner_id<>$1 and g.archived_at is null returning m.group_id as id
+    ) select id,'archived' as action from archived union all select id,'left' from left_groups`,[uid,...ids]);
+    return [200,{changed:result}];
+  }
   const route=path.match(/^\/v1\/ride-groups\/([^/]+)\/(invite|answer|messages|roster|rename|archive|restore|leave|remove|meetup|meetup-rsvp)$/);
   if(!route)return null;
   const [,groupId,action]=route;

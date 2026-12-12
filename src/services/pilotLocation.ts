@@ -12,9 +12,8 @@ export function decodePilotLocation(text:string):PilotLocation|null {
   return Math.abs(latitude)<=90&&Math.abs(longitude)<=180?{latitude,longitude}:null;
 }
 export function mapForPilotLocation({latitude,longitude}:PilotLocation){
-  const url=new URL('https://www.openstreetmap.org/');
-  url.searchParams.set('mlat',String(latitude));
-  url.searchParams.set('mlon',String(longitude));
-  url.hash='map=16/'+latitude+'/'+longitude;
+  const url=new URL('https://www.google.com/maps/search/');
+  url.searchParams.set('api','1');
+  url.searchParams.set('query',latitude+','+longitude);
   return url.href;
 }

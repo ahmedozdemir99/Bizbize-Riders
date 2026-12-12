@@ -20,6 +20,12 @@ const groupMeetups=await readFile(new URL('../migrations/005_ride_meetups.sql',i
 await storage.exec(groupMeetups);await storage.exec(groupMeetups);
 const mediaMigration=await readFile(new URL('../migrations/004_direct_attachments.sql',import.meta.url),'utf8');
 await storage.exec(mediaMigration);await storage.exec(mediaMigration);
+const directExtras=await readFile(new URL('../migrations/006_direct_chat_extras.sql',import.meta.url),'utf8');
+await storage.exec(directExtras);await storage.exec(directExtras);
+for(const file of ['007_personal_call_history.sql','008_live_location.sql']){
+ const migration=await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
+ await storage.exec(migration);await storage.exec(migration);
+}
 const db:Database={async query(text,values=[]){return (await storage.query(text,values)).rows as any[];}};
 const deliveries:Array<{address:string;payload:Record<string,any>;ttl:number}>=[];
 const fakePush:PushProvider={
@@ -123,6 +129,64 @@ for(const participant of [a,b]){
 await drain();assert(deliveries.every(({payload})=>!JSON.stringify(payload).includes('rotam.pdf')));
 deliveries.length=0;
 console.log('PASS: authenticated direct attachment, MIME validation, participant-only download, and private push preview.');
+const mid=sent.value.message.id;
+const dm=(token:string,peer:string)=>call('/messages?peerId='+peer,'GET',undefined,token);
+const read=(token:string|undefined,peer:string,ids:string[])=>call('/messages/read','POST',{peerId:peer,ids},token);
+const react=(token:string|undefined,emoji:unknown)=>call('/messages/'+mid+'/reaction','POST',{emoji,userId:aId},token);
+assert.equal((await read(undefined,aId,[mid])).status,401);
+assert.equal((await read(a.token,bId,[mid])).status,200); // Sender cannot mark their own outgoing message.
+assert.equal((await read(c.token,aId,[mid])).status,200); // No oracle for outsiders.
+assert(!((await dm(a.token,bId)).value.messages.find(m=>m.id===mid).read));
+assert.equal((await read(b.token,cId,[mid])).status,200); // Wrong conversation cannot mark it.
+assert(!((await dm(a.token,bId)).value.messages.find(m=>m.id===mid).read));
+assert.equal((await read(b.token,aId,[mid,mid])).status,200);
+assert.equal((await dm(a.token,bId)).value.messages.find(m=>m.id===mid).read,true);
+assert.equal((await read(b.token,aId,['invalid'])).status,400);
+assert.equal((await react(undefined,'👍')).status,401);
+assert.equal((await react(c.token,'👍')).status,404);
+assert.equal((await react(b.token,'custom')).status,400);
+assert.equal((await react(b.token,'❤️')).status,200);
+assert.deepEqual((await dm(a.token,bId)).value.messages.find(m=>m.id===mid).reactions,[{emoji:'❤️',mine:false}]);
+assert.deepEqual((await dm(b.token,aId)).value.messages.find(m=>m.id===mid).reactions,[{emoji:'❤️',mine:true}]);
+assert.equal((await react(a.token,'❤️')).status,200);
+assert.equal((await react(b.token,'😂')).status,200);
+assert.equal((await react(b.token,null)).status,200);
+assert.deepEqual((await dm(a.token,bId)).value.messages.find(m=>m.id===mid).reactions,[{emoji:'❤️',mine:true}]);
+const quote=(token:string,peer:string,replyTo:string)=>call('/messages','POST',{peerId:peer,text:'Yanıt.',replyTo},token);
+assert.equal((await quote(c.token,aId,mid)).status,404);
+assert.equal((await quote(a.token,cId,mid)).status,404);
+const reply=await quote(b.token,aId,mid);
+assert.equal(reply.status,201,JSON.stringify(reply.value));
+assert.deepEqual(reply.value.message.replyTo,{id:mid,senderId:aId,text:'Yola çıktım.'});
+assert.deepEqual((await dm(a.token,bId)).value.messages.find(m=>m.id===reply.value.message.id).replyTo,reply.value.message.replyTo);
+assert.deepEqual((await quote(b.token,aId,fileId)).value.message.replyTo,{id:fileId,senderId:aId,text:'Ek dosya'});
+const loc=(await call('/messages','POST',{peerId:bId,text:'[Riders konumu] 41.010,39.715'},a.token)).value.message;
+assert.equal((await quote(b.token,aId,loc.id)).value.message.replyTo.text,'Konum');
+await drain();
+assert(deliveries.every(({payload})=>!JSON.stringify(payload).includes('Yola çıktım.')&&!JSON.stringify(payload).includes('Yanıt.')));
+deliveries.length=0;
+console.log('PASS: recipient-only read, six scoped reactions, same-pair replies and private quote sanitization.');
+
+assert.equal((await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39})).status,401);
+assert.equal((await call('/live-location','POST',{peerId:bId,latitude:91,longitude:39},a.token)).status,400);
+const live=await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39,senderId:cId},a.token);
+assert.equal(live.status,201);
+const liveId=live.value.location.id;
+assert.equal(live.value.location.senderId,aId);
+assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,c.token)).value.locations.length,0);
+assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,b.token)).value.locations[0].id,liveId);
+assert.equal((await call('/live-location/'+liveId,'PATCH',{latitude:41.01,longitude:39.01},b.token)).status,404);
+assert.equal((await call('/live-location/'+liveId,'DELETE',undefined,b.token)).status,200);
+const changedLive=await call('/live-location/'+liveId,'PATCH',{latitude:41.01,longitude:39.01},a.token);
+assert.equal(changedLive.value.location.latitude,41.01);
+assert.equal(changedLive.value.location.expiresAt,live.value.location.expiresAt);
+assert.equal((await call('/live-location/'+liveId,'DELETE',undefined,a.token)).status,200);
+assert.equal((await call('/live-location/'+liveId,'PATCH',{latitude:41.01,longitude:39.01},a.token)).status,404);
+assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,b.token)).value.locations.length,0);
+const expiredLive=await call('/live-location','POST',{peerId:bId,latitude:41,longitude:39},a.token);
+await db.query("update riders.live_location set expires_at=now()-interval '1 second' where id=$1",[expiredLive.value.location.id]);
+assert.equal((await call('/live-location?peerId='+aId,'GET',undefined,b.token)).value.locations.length,0);
+console.log('PASS: live location owner-only, latest point, participant access, stop and expiry.');
 const offer={type:'offer',sdp:'v=0\r\ns=example offer\r\n'};
 const answer={type:'answer',sdp:'v=0\r\ns=example answer\r\n'};
 const candidate={candidate:'candidate:1 1 UDP 2122252543 192.0.2.1 12345 typ host',sdpMid:'0',sdpMLineIndex:0};
@@ -161,6 +225,14 @@ const historyA=(await call('/call-history','GET',undefined,a.token)).value.calls
 assert.deepEqual(historyA,[{id,peerId:bId,peerName:'Baran',kind:'video',direction:'outgoing',status:'ended',createdAt:ringing.value.call.createdAt}]);
 assert.equal((await call('/call-history','GET',undefined,b.token)).value.calls[0].direction,'incoming');
 assert.deepEqual((await call('/call-history?userId='+aId,'GET',undefined,c.token)).value.calls,[]);
+assert.equal((await call('/call-history/'+id,'DELETE')).status,401);
+assert.equal((await call('/call-history/'+id,'DELETE',undefined,c.token)).status,404);
+assert.equal((await call('/call-history/'+id,'DELETE',undefined,a.token)).value.removed,1);
+assert.equal((await call('/call-history/'+id,'DELETE',undefined,a.token)).value.removed,0);
+assert.deepEqual((await call('/call-history','GET',undefined,a.token)).value.calls,[]);
+assert.equal((await call('/call-history','GET',undefined,b.token)).value.calls[0].id,id);
+assert.equal((await call('/calls?peerId='+bId,'GET',undefined,a.token)).value.calls[0].id,id);
+
 
 
 const rejected=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
@@ -169,6 +241,10 @@ assert.equal((await call('/calls/'+rejected.value.call.id,'PATCH',{status:'rejec
 await drain();
 const expired=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
 assert.equal(expired.status,201);
+assert.equal((await call('/call-history/'+expired.value.call.id,'DELETE',undefined,a.token)).status,404);
+assert.equal((await call('/call-history','DELETE',undefined,a.token)).value.removed,1);
+assert.equal((await call('/calls?peerId='+bId,'GET',undefined,a.token)).value.calls[0].status,'ringing');
+
 await db.query(`update riders.calls set expires_at=now()-interval '1 second' where id=$1`,[expired.value.call.id]);
 assert.equal((await call('/calls/'+expired.value.call.id,'PATCH',{status:'connected',answer},b.token)).status,404);
 assert.equal((await call('/calls','GET',undefined,b.token)).value.calls[0].status,'ended');
@@ -307,6 +383,14 @@ assert.equal((await admin('restore',{},a.token)).status,200);
 assert.equal((await call(gc+'/messages','GET',undefined,a.token)).value.messages.at(-1).text,'Toplanma tamam');
 assert.deepEqual((await call('/ride-groups','GET',undefined,d.token)).value.groups.map(x=>x.id),[independent.id]);
 console.log('PASS: rename, roster, remove, leave, private archive/restore and cross-group safety.');
+const groupBulk=(token:string|undefined,archiveIds:string[],leaveIds:string[])=>call('/ride-groups/bulk-remove','POST',{archiveIds,leaveIds},token);
+assert.equal((await groupBulk(undefined,[gid],[])).status,401);
+assert.equal((await groupBulk(a.token,[gid],[gid])).status,400);
+assert.deepEqual((await groupBulk(d.token,[gid],[])).value.changed,[]);
+assert.deepEqual((await groupBulk(a.token,[gid],[independent.id])).value.changed,[{id:gid,action:'archived'}]);
+assert.equal((await admin('restore',{},a.token)).status,200);
+console.log('PASS: bulk group archive and leave authorization, same-ID rejection, restoration.');
+
 console.log('PASS: private groups, creator-only invites, accepted membership, replay rejection, cohort and historical message isolation.');
 await db.query(`update riders.users set purge_after=now()-interval '1 second' where smoke_group=$1`,[group]);
 assert.equal((await call('/peers','GET',undefined,x.token)).status,401);

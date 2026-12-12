@@ -1,3 +1,5 @@
+import {isDirectReaction} from '../../shared/directReactions';
+import {liveLocationRequest} from './liveLocation';
 import {attachmentJsonSize,getAttachment,postAttachment} from './attachments';
 import {groupRequest} from './groups';
 import type { Database, Row } from './db';
@@ -102,6 +104,10 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
           return send({ok:true});
         }
       }
+      if(path.startsWith('/v1/live-location')){
+        const result=await liveLocationRequest(db,uid,path,method,url,()=>readBody(req,1024));
+        if(result)return send(result[1],result[0]);
+      }
       if(path==='/v1/attachments'&&method==='POST'){
         // Check the sender and bound the request before decoding the file.
         const [status,result]=await postAttachment(db,uid,await readBody(req,attachmentJsonSize));
@@ -114,6 +120,25 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
         return item===null?send({error:'rate_limited'},429):item?send(item):send({error:'not_found'},404);
       }
       if(path==='/v1/peers'&&method==='GET')return send({peers:await dbCalls.peers(db,uid)});
+      if(path==='/v1/messages/read'&&method==='POST'){
+        const body=await readBody(req,8192);
+        const peer=peerId(body.peerId,uid);
+        if(!Array.isArray(body.ids)||body.ids.length<1||body.ids.length>100||
+           body.ids.some(id=>typeof id!=='string'||!uuid.test(id)))return send({error:'invalid_read_batch'},400);
+        if(!await dbCalls.rateLimit(db,'dm-read:'+uid,30))return send({error:'rate_limited'},429);
+        await dbCalls.markDirectRead(db,uid,peer,[...new Set<string>(body.ids)]);
+        return send({ok:true});
+      }
+      const reactionRoute=path.match(/^\/v1\/messages\/([^/]+)\/reaction$/);
+      if(reactionRoute&&method==='POST'){
+        const [,id]=reactionRoute;
+        if(!uuid.test(id))return send({error:'message_not_found'},404);
+        const body=await readBody(req,2048);
+        if(body.emoji!==null&&!isDirectReaction(body.emoji))return send({error:'invalid_reaction'},400);
+        if(!await dbCalls.rateLimit(db,'dm-reaction:'+uid,30))return send({error:'rate_limited'},429);
+        const saved=await dbCalls.setDirectReaction(db,uid,id,body.emoji);
+        return saved?send({ok:true}):send({error:'message_not_found'},404);
+      }
       if(path==='/v1/messages'){
         if(method==='GET')return send({messages:await dbCalls.messages(db,uid,peerId(url.searchParams.get('peerId'),uid))});
         if(method==='POST'){
@@ -121,12 +146,21 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
           const body=await readBody(req,16384);
           const text=typeof body.text==='string'?body.text.trim():'';
           if(!text||text.length>4000||text.includes('\x00'))return send({error:'invalid_message'},400);
-          const message=await dbCalls.message(db,uid,peerId(body.peerId,uid),text);
-          if(!message)return send({error:'peer_not_found'},404);
+          const replyTo=body.replyTo??null;
+          if(replyTo!==null&&(typeof replyTo!=='string'||!uuid.test(replyTo)))return send({error:'invalid_reply'},400);
+          const message=await dbCalls.message(db,uid,peerId(body.peerId,uid),text,replyTo);
+          if(!message)return send({error:replyTo?'reply_unavailable':'peer_not_found'},404);
           wake();return send({message},201);
         }
       }
       if(path==='/v1/call-history'&&method==='GET')return send({calls:await dbCalls.callHistory(db,uid)});
+      if(method==='DELETE'&&(path==='/v1/call-history'||path.startsWith('/v1/call-history/'))){
+        const id=path==='/v1/call-history'?null:path.slice('/v1/call-history/'.length);
+        if(id!==null&&!callId.test(id))return send({error:'not_found'},404);
+        const result=await dbCalls.hideCallHistory(db,uid,id);
+        if(id!==null&&!result?.found)return send({error:'not_found'},404);
+        return send({removed:result?.removed??0});
+      }
       if(path==='/v1/calls'){
         if(method==='GET'){
           const raw=url.searchParams.get('peerId');

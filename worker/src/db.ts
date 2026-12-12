@@ -2,7 +2,20 @@ import type {Invite} from './invites';
 export type Row=Record<string,any>;
 export interface Database { query(sql:string, values?:unknown[]):Promise<Row[]>; }
 
-const messageCols='id, sender_id as "senderId", recipient_id as "recipientId", body as text, to_char(created_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as "createdAt"';
+const messageCols=`m.id,m.sender_id as "senderId",m.recipient_id as "recipientId",m.body as text,
+  to_char(m.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
+  nullif(m.read_by_recipient,false) as read,
+  case when q.id is not null then jsonb_build_object('id',q.id,'senderId',q.sender_id,'text',
+    case when q.body like '[Riders konumu] %' then 'Konum'
+      when q.body like '[Riders eki] %' then 'Ek dosya'
+      else left(q.body,160) end) end as "replyTo"`;
+const quoteJoin=`left join riders.messages q on q.id=m.reply_to and
+  ((q.sender_id=m.sender_id and q.recipient_id=m.recipient_id) or
+    (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id))`;
+function presentMessage(row:Row){
+  const {read,reactions,replyTo,...base}=row;
+  return {...base,...(read?{read:true}:{}),...(reactions?.length?{reactions}:{}),...(replyTo?{replyTo}:{})};
+}
 const callCols=`id,caller_id as "callerId",callee_id as "calleeId",kind,
 case when (status='ringing' and expires_at<=now()) or (status='connected' and updated_at<=now()-interval '6 hours') then 'ended' else status end as status,
 offer,answer,to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"`;
@@ -33,18 +46,43 @@ export async function peers(db:Database,uid:string) {
     and (peer.purge_after is null or peer.purge_after>now()) order by lower(peer.name),peer.id limit 199`,[uid]);
 }
 export async function messages(db:Database,uid:string,peer:string) {
-  const rows=await db.query(`select ${messageCols} from riders.messages
-    where (sender_id=$1 and recipient_id=$2) or (sender_id=$2 and recipient_id=$1)
-    order by created_at desc,id desc limit 100`,[uid,peer]);
-  return rows.reverse();
+  const rows=await db.query(`with recent as (
+      select * from riders.messages where (sender_id=$1 and recipient_id=$2) or (sender_id=$2 and recipient_id=$1)
+      order by created_at desc,id desc limit 100
+    ) select ${messageCols},
+    (select jsonb_agg(jsonb_build_object('emoji',r.emoji,'mine',r.user_id=$1) order by r.user_id)
+      from riders.direct_reactions r where r.message_id=m.id and r.user_id in(m.sender_id,m.recipient_id)) as reactions
+    from recent m ${quoteJoin}
+    order by m.created_at,m.id`,[uid,peer]);
+  return rows.map(presentMessage);
 }
-export async function message(db:Database,uid:string,peer:string,body:string) {
-  return first(db.query(`insert into riders.messages(id,sender_id,recipient_id,body)
-    select $1,$2,$3,$4 where exists(
+export async function message(db:Database,uid:string,peer:string,body:string,replyTo:string|null=null) {
+  const saved=await first(db.query(`with sent as (
+    insert into riders.messages(id,sender_id,recipient_id,body,reply_to)
+    select $1,$2,$3,$4,$5 where exists(
       select 1 from riders.users peer join riders.users caller on caller.smoke_group is not distinct from peer.smoke_group
       where caller.id=$2 and peer.id=$3 and (peer.purge_after is null or peer.purge_after>now())
         and (caller.purge_after is null or caller.purge_after>now()))
-    returning ${messageCols}`,[crypto.randomUUID(),uid,peer,body]));
+    and ($5::uuid is null or exists(select 1 from riders.messages q where q.id=$5
+      and ((q.sender_id=$2 and q.recipient_id=$3) or (q.sender_id=$3 and q.recipient_id=$2))))
+    returning *)
+    select ${messageCols} from sent m ${quoteJoin}`,[crypto.randomUUID(),uid,peer,body,replyTo]));
+  return saved?presentMessage(saved):undefined;
+}
+export async function markDirectRead(db:Database,uid:string,peer:string,ids:string[]) {
+  await db.query(`update riders.messages set read_by_recipient=true
+    where recipient_id=$1 and sender_id=$2 and id=any($3::uuid[]) and not read_by_recipient`,[uid,peer,ids]);
+}
+export async function setDirectReaction(db:Database,uid:string,id:string,emoji:string|null) {
+  return first(db.query(`with accessible as (
+      select id from riders.messages where id=$1 and $2 in(sender_id,recipient_id)
+    ), removed as (
+      delete from riders.direct_reactions r using accessible a where r.message_id=a.id and r.user_id=$2 and $3::text is null
+    ), saved as (
+      insert into riders.direct_reactions(message_id,user_id,emoji)
+      select a.id,$2,$3 from accessible a where $3::text is not null
+      on conflict(message_id,user_id) do update set emoji=excluded.emoji
+    ) select id from accessible`,[id,uid,emoji]));
 }
 export async function calls(db:Database,uid:string,peer:string|null) {
   return db.query(`select ${callCols} from riders.calls
@@ -52,7 +90,12 @@ export async function calls(db:Database,uid:string,peer:string|null) {
       or (callee_id=$1 and ($2::uuid is null or caller_id=$2))
    order by created_at desc,id desc limit 30`,[uid,peer]);
 }
-// History is distinct from live signaling; return only the signed-in participant's metadata.
+// History is distinct from live signaling; list and hide only records eligible as history.
+const historicalCall = `(
+    c.status in ('ended','rejected')
+    or (c.status='ringing' and c.expires_at<=now())
+    or (c.status='connected' and c.updated_at<=now()-interval '6 hours')
+  )`;
 export async function callHistory(db:Database,uid:string) {
   return db.query(`select c.id,peer.id as "peerId",peer.name as "peerName",c.kind,
     case when c.caller_id=$1 then 'outgoing' else 'incoming' end as direction,
@@ -65,12 +108,21 @@ export async function callHistory(db:Database,uid:string) {
     to_char(c.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
   from riders.calls c
   join riders.users peer on peer.id=case when c.caller_id=$1 then c.callee_id else c.caller_id end
-  where (c.caller_id=$1 or c.callee_id=$1) and (
-    c.status in ('ended','rejected')
-    or (c.status='ringing' and c.expires_at<=now())
-    or (c.status='connected' and c.updated_at<=now()-interval '6 hours')
-  )
+  where (c.caller_id=$1 or c.callee_id=$1) and ${historicalCall}
+  and not exists (select 1 from riders.hidden_call_history h where h.user_id=$1 and h.call_id=c.id)
   order by c.created_at desc,c.id desc limit 50`,[uid]);
+}
+
+// Do not suppress an active call or a future call when clearing: capture only
+// history-eligible entries at the start of this statement, not a date cutoff.
+export async function hideCallHistory(db:Database,uid:string,id:string|null) {
+  return first(db.query(`with eligible as materialized (
+    select c.id from riders.calls c where (c.caller_id=$1 or c.callee_id=$1)
+    and ($2::text is null or c.id=$2) and ${historicalCall}
+  ), hidden as (
+    insert into riders.hidden_call_history(user_id,call_id)
+      select $1,id from eligible on conflict do nothing returning call_id
+  ) select exists(select 1 from eligible) as found, (select count(*)::int from hidden) as removed`,[uid,id]));
 }
 
 export async function createCall(db:Database,uid:string,peer:string,kind:string,offer:Row) {

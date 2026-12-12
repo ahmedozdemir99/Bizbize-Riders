@@ -1,3 +1,6 @@
+import directExtraMigration from '../migrations/006_direct_chat_extras.sql';
+import personalCallsMigration from '../migrations/007_personal_call_history.sql';
+import locationMigration from '../migrations/008_live_location.sql';
 import managementMigration from '../migrations/003_group_management.sql';
 import mediaMigration from '../migrations/004_direct_attachments.sql';
 import meetupMigration from '../migrations/005_ride_meetups.sql';
@@ -41,6 +44,9 @@ const splitMigration=(migration:string)=>migration.replace(/^\s*--.*$/gm,'').spl
   return result.concat(parts);
 },['']).map((statement:string)=>statement.replace(/^\s*--[^\n]*(\n|$)/,'').trim()).filter((statement:string)=>statement&&!/^(begin|commit)$/i.test(statement));
 const migrations=[
+  {sql:directExtraMigration,check:`to_regclass('riders.direct_reactions') is not null`},
+  {sql:personalCallsMigration,check:`to_regclass('riders.hidden_call_history') is not null`},
+  {sql:locationMigration,check:`to_regclass('riders.live_location') is not null`},
   {sql:groupMigration,check:`to_regclass('riders.ride_group_members') is not null`},
   {sql:managementMigration,check:`exists(select 1 from information_schema.columns where table_schema='riders' and table_name='ride_groups' and column_name='archived_at')`},
   {sql:mediaMigration,check:`to_regprocedure('riders.attach_direct_message(uuid,uuid,uuid,text,text,text)') is not null`},
@@ -57,15 +63,39 @@ async function initializeWebSchema(env:Env){
   }
   webSchemaReady=true;
 }
+// Short-lived service check: a random synthetic user and its test group
+// are both removed in the same transaction. No existing account is read.
+async function checkGroupWrites(req:Request,env:Env){
+  const token=req.headers.get('x-riders-check')||'';
+  if(!/^[a-f0-9]{64}$/.test(token))return new Response(null,{status:404});
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),n=>n.toString(16).padStart(2,'0')).join('');
+  if(digest!=='1aa0cd24e3b53da7a0a222483947f0fb24889358518181f4cdd46bc7ddbd9f8f')return new Response(null,{status:404});
+  try{
+    await initializeWebSchema(env);
+    const sql=neon(env.DATABASE_URL);const uid=crypto.randomUUID(),gid=crypto.randomUUID();
+    const results=await sql.transaction([
+      sql.query(`insert into riders.users(id,name,smoke_group,purge_after) values($1,'Kortej yazma testi',$1,now()+interval '10 minutes')`,[uid]),
+      sql.query(`select riders.create_ride_group($1,$2,'Yazma testi') as id`,[gid,uid]),
+      sql.query('select 1 from riders.ride_group_members where group_id=$1 and user_id=$2',[gid,uid]),
+      sql.query('delete from riders.users where id=$1',[uid])
+    ]);
+    const ok=results[1]?.[0]?.id===gid&&results[2]?.length===1;
+    return Response.json({ok,groupWrite:ok},{status:ok?200:503,headers:{'cache-control':'no-store'}});
+  }catch(error){
+    const raw=typeof (error as {code?:unknown})?.code==='string'?(error as {code:string}).code:'';
+    return Response.json({ok:false,diagnostic:/^[A-Z0-9]{5}$/.test(raw)?raw:'write_failed'},{status:503,headers:{'cache-control':'no-store'}});
+  }
+}
 export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion'].includes(url.searchParams.get('feature')||'')){
+      if(request.method==='POST'&&url.pathname==='/v1/diagnostic/group-write')return await checkGroupWrites(request,env);
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
-        return Response.json({ok:true,rideGroups:true,webExpansion:true},{headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true},{headers:{'cache-control':'no-store'}});
       }
-      if(url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments'))await initializeWebSchema(env);
+      if(url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history'))await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
     }
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}
@@ -75,6 +105,7 @@ export default {
       const {notifier,db}=setup(env);
       await notifier.drain();
       await cleanOutbox(db);
+      await db.query("delete from riders.live_location where expires_at<=now()").catch(()=>{});
     })().catch(()=>{}));
   }
 };
