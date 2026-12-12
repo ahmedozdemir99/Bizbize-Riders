@@ -153,7 +153,8 @@
 .riders-garage-title {font-size:clamp(2rem,8vw,3.5rem);font-weight:700;line-height:1.1;letter-spacing:.01em;text-transform:uppercase;}
 .riders-garage-title span {color:#ff9e55;}
 .riders-garage-logo {border:1px solid #ea8b5378;box-shadow:0 8px 22px #030202aa;transform:rotate(5deg);margin-inline-end:.2rem;}
-.riders-garage-footer {display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:1rem;}
+.riders-garage-footer {display:flex;align-items:center;justify-content:space-between;gap:.55rem;margin-top:1rem;flex-wrap:wrap;}
+.riders-garage-actions {display:flex;gap:.4rem;margin-inline-start:auto;flex-wrap:wrap;justify-content:flex-end;}
 .riders-online {display:inline-flex;align-items:center;gap:.4rem;min-width:0;color:#d8d1cb;font-size:.72rem;}
 .riders-online span {display:block;width:.5rem;height:.5rem;border-radius:50%;background:#8d7d6e;}
 .riders-online span[data-connected=true] {background:#ff9b4c; box-shadow:0 0 8px #fa6d2d;}
@@ -221,13 +222,24 @@
   position:fixed;z-index:24;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,42rem);
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.15rem;
   padding:.35rem .4rem calc(.35rem + env(safe-area-inset-bottom,0px));
-  border-top:1px solid #4e3527;border-radius:1.05rem 1.05rem 0 0;
+  border-top:1px solid #9a5030;border-radius:1.05rem 1.05rem 0 0;
   background:linear-gradient(#201a16,#141311);box-shadow:0 -8px 25px #0009;
 }
-.riders-dock-item {min-width:0;min-height:58px;display:flex;flex-direction:column;gap:.18rem;align-items:center;justify-content:center;color:#dcc9bb;font-weight:700;font-size:.67rem;}
-.riders-dock-icon {display:grid;place-items:center;width:2.75rem;height:1.8rem;border-radius:1rem;}
-.riders-dock-item[aria-current=page] {color:#ffd1aa;}
-.riders-dock-item[aria-current=page] .riders-dock-icon {background:#66351e;color:#ffcfab;}
+.riders-dock-item {
+  min-width:0;min-height:58px;display:flex;flex-direction:column;gap:.24rem;align-items:center;
+  justify-content:center;border-radius:.8rem;color:#ffaf7b;font-weight:750;font-size:.72rem;line-height:1.1;
+}
+.riders-dock-item:focus-visible {outline:2px solid #ffba87;outline-offset:-2px;}
+.riders-dock-icon {
+  display:grid;place-items:center;width:2.75rem;height:1.9rem;border:1px solid #a3502a;
+  border-radius:.8rem;background:#2e1b13;color:#ff995c;
+}
+.riders-dock-item:hover .riders-dock-icon {background:#482518;}
+.riders-dock-item[aria-current=page] {color:#ffd1ab;}
+.riders-dock-item[aria-current=page] .riders-dock-icon {
+  border-color:#ffb17b;background:linear-gradient(135deg,#ffb476,#ff8948);color:#25140c;
+  box-shadow:0 2px 10px #ff89482e;
+}
 .riders-roster-search {display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem;min-height:44px;padding:.2rem .72rem;color:#ffb98a;background:#171513;border:1px solid #48362c;border-radius:1.5rem;}
 .riders-roster-search svg {flex:none;}
 .riders-roster-search input {min-width:0;flex:1;color:#fff2e6;background:transparent;font-size:1rem;outline:none;}
@@ -274,13 +286,14 @@
 .riders-speed-display .riders-dial-number span {font-size:.62rem;}
 
 .riders-new-chat {
-  position:fixed; z-index:23; right:max(.9rem,calc((100vw - 42rem)/2 + .9rem));
-  bottom:calc(5.15rem + env(safe-area-inset-bottom,0px)); width:3.25rem;height:3.25rem;
-  display:grid;place-items:center;border-radius:1rem;color:#fff1e6;
-  background:linear-gradient(135deg,#b94417,#922e0e);
-  border:1px solid #f88b50;box-shadow:0 8px 20px #000a,inset 0 1px #ffc19a77;
+  display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;
+  padding:.38rem .62rem;border-radius:.68rem;color:#102639;font-weight:800;font-size:.77rem;
+  background:linear-gradient(135deg,#a7deff,#72bfff);
+  border:1px solid #b6e5ff;box-shadow:0 3px 12px #051d3663;
 }
-.riders-new-chat:hover {background:#bd4b1d;}
+.riders-new-chat svg {flex:none;}
+.riders-new-chat:hover {background:#b5e5ff;}
+.riders-new-chat:focus-visible {outline:2px solid #c3eaff;outline-offset:2px;}
 .riders-picker {
   position:fixed;inset:0;margin:auto;width:min(100%,34rem);max-width:none;
   max-height:92dvh;overflow:auto;padding:.6rem;

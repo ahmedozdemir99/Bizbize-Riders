@@ -12,6 +12,15 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
    });
    await page.route('https://riders.example.invalid/v1/**',r=>r.fulfill({json:{peers:[],messages:[],calls:[],threads:[],recent:[]},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type'}}));
    let geoCount=0, routeCount=0, weatherCount=0, fail=false, mode='caution';
+   // Independent synthetic boundaries intersect the curved test road in exactly three districts.
+   const boundary=(id,name,x1,x2)=>{
+    const box=[x1,4080000,x2,4120000],coords=[[x1,4080000],[x2,4080000],[x2,4120000],[x1,4120000],[x1,4080000]];
+    let [x,y]=[0,0];const delta=coords.flatMap(([nextX,nextY])=>{const d=[nextX-x,nextY-y];[x,y]=[nextX,nextY];return d;});
+    return [id,name,box,[[delta]]];
+   };
+   await page.route('**/maps/tr-districts-v1.json.gz',r=>r.fulfill({json:[
+    boundary(1,'Trabzon',3960000,4005000),boundary(2,'Of, Trabzon',4005000,4036000),boundary(3,'Rize Merkez',4036000,4062000)
+   ]}));
    const places={Trabzon:[39.72,41.0,'Trabzon'],Of:[40.27,40.94,'Trabzon'],Rize:[40.52,41.02,'Rize']};
    await page.route('https://geocoding-api.open-meteo.com/v1/search?**',r=>{
     geoCount++;
@@ -29,17 +38,17 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
     if(!q.get('hourly'))return r.fulfill({json:{current:{temperature_2m:17,relative_humidity_2m:65,weather_code:2,wind_speed_10m:12,is_day:1}}});
     weatherCount++;
     const nums=q.get('longitude').split(',');
-    assert(nums.includes('40.2700'));
-    assert(q.get('latitude').split(',').some(n=>Number(n)>41.03));
+    assert.equal(nums.length,3);
+    assert(q.get('latitude').split(',').some(n=>Number(n)>41.02));
     assert.equal(q.get('timeformat'),'unixtime');
     const hour=Math.floor(Date.now()/3600000)*3600;
     const fixture={time:Array.from({length:12},(_,i)=>hour+i*3600)};
     for(const [name,num] of Object.entries({temperature_2m:12,wind_speed_10m:28,wind_gusts_10m:51,precipitation_probability:65,precipitation:0.5,weather_code:80}))fixture[name]=Array(12).fill(num);
-    return r.fulfill({json:nums.map(lon=>{
+    return r.fulfill({json:nums.map((_lon,i)=>{
       if(mode==='caution')return {hourly:fixture};
       const clean={time:fixture.time};
       for(const [name,num] of Object.entries({temperature_2m:15,wind_speed_10m:12,wind_gusts_10m:20,precipitation_probability:10,precipitation:0,weather_code:1})){
-        clean[name]=Array(12).fill(mode==='avoid'&&name==='wind_gusts_10m'&&lon==='40.2700'?64:mode==='unknown'&&name==='wind_gusts_10m'&&lon==='40.2700'?null:num);
+        clean[name]=Array(12).fill(mode==='avoid'&&name==='wind_gusts_10m'&&i===1?64:mode==='unknown'&&name==='wind_gusts_10m'&&i===1?null:num);
       }
       return {hourly:clean};
     })});
@@ -54,6 +63,10 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3880';
    await card.getByLabel('Çıkış saati').selectOption('3');
    await card.getByRole('button',{name:'Güzergâhı kontrol et'}).click();
    await card.getByText('Of, Trabzon',{exact:true}).waitFor();
+   await card.getByRole('heading',{name:'İlçe ilçe güzergâh'}).waitFor();
+   const districtNames=await card.getByRole('listitem').locator('div > strong').allTextContents();
+   assert.deepEqual(districtNames,['Trabzon','Of, Trabzon','Rize Merkez']);
+   assert.equal(await card.getByText(/Geçiş \d\d:/).count(),3);
    const verdict=card.getByRole('group',{name:'Motosiklet için hava değerlendirmesi'});
    await verdict.getByText('Dikkat',{exact:true}).waitFor();
    await card.getByText('Güçlü rüzgâr hamlesi',{exact:false}).first().waitFor();

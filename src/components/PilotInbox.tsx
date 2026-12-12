@@ -11,7 +11,7 @@ const timestamp=(iso:string)=>{
  return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
 };
 
-export function PilotInbox({session,visible,onBack,onSelect,onRecent}:{session:Session;visible:boolean;onBack:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
+export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:{session:Session;visible:boolean;onBack:()=>void;onNewChat:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
  const [threads,setThreads]=useState<Thread[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState(false);
@@ -36,9 +36,10 @@ export function PilotInbox({session,visible,onBack,onSelect,onRecent}:{session:S
  const filter=query.trim().toLocaleLowerCase('tr-TR');
  const matching=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
  return <section className="riders-bay" aria-label="Sohbetler">
-  <div className="mb-3 flex items-center gap-2.5">
+  <div className="mb-3 flex flex-wrap items-center gap-2">
     <button type="button" className="riders-chat-head-button" aria-label="Ana sayfaya dön" onClick={onBack}><ArrowLeft size={19} aria-hidden="true"/></button><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
     <div><p className="riders-bay-caption">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>
+    <div className="ml-auto"><PilotNewChatButton onClick={onNewChat}/></div>
   </div>
   {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
     <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
@@ -58,5 +59,5 @@ export function PilotInbox({session,visible,onBack,onSelect,onRecent}:{session:S
 }
 
 export function PilotNewChatButton({onClick}:{onClick:()=>void}){
- return <button className="riders-new-chat" type="button" aria-label="Yeni sohbet" title="Yeni sohbet" onClick={onClick}><MessageSquarePlus size={25} aria-hidden="true"/></button>;
+ return <button className="riders-new-chat" type="button" aria-label="Yeni sohbet" title="Yeni sohbet" onClick={onClick}><MessageSquarePlus size={19} aria-hidden="true"/><span>Yeni sohbet</span></button>;
 }

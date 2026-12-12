@@ -3,7 +3,7 @@ import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
 import {usePilotReadReceipts} from './hooks/usePilotReadReceipts';
 import type {DirectReaction} from '../shared/directReactions';
-import { PilotInbox,PilotNewChatButton } from './components/PilotInbox';
+import { PilotInbox } from './components/PilotInbox';
 import { RidersPicker } from './components/RidersPicker';
 import { PilotGarage } from './components/PilotGarage';
 import { PilotAttachment } from './components/PilotAttachment';
@@ -501,7 +501,7 @@ export default function Pilot() {
         <button className="biker-btn w-full rounded-xl bg-[#a43812] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
-        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} recent={recentRiders} onRecent={openRider}/>}
+        {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider}/>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#332b26] bg-[#151413] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#d3c7bc]">Bildirimler</p>
@@ -522,7 +522,7 @@ export default function Pilot() {
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#645044] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onSelect={openRider} onRecent={setRecentRiders}/>}
+        {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onNewChat={()=>setPickerOpen(true)} onSelect={openRider} onRecent={setRecentRiders}/>}
         {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
           <header className="riders-chat-head">
             <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={20}/></button>
@@ -577,7 +577,6 @@ export default function Pilot() {
             setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
           }}/>
         </div>
-        {!peer&&homeView!=='cockpit'&&<PilotNewChatButton onClick={()=>setPickerOpen(true)}/>}
         {!peer&&<PilotBottomNav view={groupsOpen?'groups':historyOpen?'calls':homeView==='garage'?undefined:homeView} onChange={navigate}/>}
       </>}
     </div>

@@ -1,10 +1,11 @@
 import type {Rider} from '../services/pilot';
 import { ChainEdge } from './RidersMotifs';
 import { ArrowUpRight,Flag,Route } from 'lucide-react';
+import { PilotNewChatButton } from './PilotInbox';
 import { BrandLogo } from './BrandLogo';
 
-export function PilotGarage({name,online,disabled,onGroups,recent=[],onRecent}:{
-  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;
+export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent}:{
+  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;onNewChat:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;
 }) {
   return <section className="riders-garage mb-3" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
@@ -19,9 +20,12 @@ export function PilotGarage({name,online,disabled,onGroups,recent=[],onRecent}:{
     </div>
     <div className="riders-garage-footer">
       <span className="riders-online" role="status"><span aria-hidden="true" data-connected={online===true}/>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı yok'}</span>
+      <div className="riders-garage-actions">
       <button type="button" aria-label="Kortejler" disabled={disabled} className="riders-garage-action" onClick={onGroups}>
         <Route size={19} aria-hidden="true"/> Kortejler <ArrowUpRight size={16} aria-hidden="true"/>
       </button>
+      <PilotNewChatButton onClick={onNewChat}/>
+      </div>
     </div>
     {!!recent.length&&<nav className="riders-quick-chat" aria-label="Son görüşülen sürücüler">
       <span className="riders-quick-chat-label">Son görüşülenler</span>

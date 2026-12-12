@@ -1,9 +1,10 @@
+import {traceDistricts} from './routeDistricts';
 export type RoutePoint = {lat:number; lon:number; name:string};
 export type RouteReading = {
   name:string; km:number; at:number; temperature:number|null; wind:number|null; gust:number|null;
-  rainChance:number|null; precipitation:number|null; code:number|null;
+  rainChance:number|null; precipitation:number|null; code:number|null; fromKm?:number; toKm?:number; enterAt?:number; exitAt?:number; districtKnown?:boolean;
 };
-export type RouteForecast = {distanceKm:number; durationMinutes:number; readings:RouteReading[]};
+export type RouteForecast = {distanceKm:number; durationMinutes:number; readings:RouteReading[]; byDistrict:boolean};
 const GEOCODE='https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST='https://api.open-meteo.com/v1/forecast';
 const ROUTE='https://routing.openstreetmap.de/routed-car/route/v1/driving/';
@@ -33,8 +34,10 @@ async function place(input:string,signal:AbortSignal):Promise<RoutePoint>{
  return {lat:winner.latitude,lon:winner.longitude,name:winner.admin1&&norm(winner.admin1)!==norm(winner.name)?winner.name+', '+winner.admin1:winner.name};
 }
 function interpolate(line:Pair[],cumulative:number[],target:number):Pair{
- const i=cumulative.findIndex(value=>value>=target);
- if(i<=0)return line[i===0?0:line.length-1];
+ let lo=0,hi=cumulative.length-1;
+ while(lo<hi){const mid=(lo+hi)>>1;if(cumulative[mid]<target)lo=mid+1;else hi=mid;}
+ const i=lo;
+ if(i===0||target>=cumulative[cumulative.length-1])return line[i];
  const part=(target-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
  return [line[i-1][0]+part*(line[i][0]-line[i-1][0]),line[i-1][1]+part*(line[i][1]-line[i-1][1])];
 }
@@ -60,24 +63,53 @@ export async function getRouteForecast(inputs:string[], start:number, signal:Abo
  const stopKm=legs.length===2&&points.length===3?number(legs[0]?.distance):null;
  const stopSeconds=legs.length===2&&points.length===3?number(legs[0]?.duration):null;
  const via=(stopKm!==null&&stopSeconds!==null&&stopKm>0&&stopKm<distance)?{ratio:stopKm/distance,secs:stopSeconds,name:points[1].name,position:route.waypoints?.[1]?.location as Pair|undefined}:null;
- const fractions=distance<30000?[0,.5,1]:distance<180000?[0,.25,.5,.75,1]:[0,1/6,2/6,3/6,4/6,5/6,1];
- const samples=fractions.filter(f=>!via||f===0||f===1||Math.abs(via.ratio-f)>.055).map(ratio=>{
-  const time=via?(ratio<via.ratio?via.secs*(ratio/via.ratio):via.secs+(seconds-via.secs)*(ratio-via.ratio)/(1-via.ratio)):seconds*ratio;
-  return {ratio,at:start+time*1000,name:ratio===0?points[0].name:ratio===1?points[points.length-1].name:'Rotanın '+Math.round(distance*ratio/1000)+'. km’si',position:interpolate(line,cumulative,geometryLength*ratio)};
+ const timeAt=(ratio:number)=>{
+  const secs=via?(ratio<via.ratio?via.secs*(ratio/via.ratio):via.secs+(seconds-via.secs)*(ratio-via.ratio)/(1-via.ratio)):seconds*ratio;
+  return start+secs*1000;
+ };
+ const pointAt=(along:number)=>interpolate(line,cumulative,along);
+ const districts=await traceDistricts(cumulative,pointAt,signal).catch(()=>{
+  if(signal.aborted)throw new DOMException('Canceled','AbortError');
+  return [];
  });
- if(via) samples.push({ratio:via.ratio,at:start+via.secs*1000,name:via.name,position:via.position??interpolate(line,cumulative,geometryLength*via.ratio)});
- samples.sort((a,b)=>a.ratio-b.ratio);
+ const byDistrict=districts.some(d=>d.id!==null);
+ type Sample={ratio:number;at:number;name:string;position:Pair;fromKm?:number;toKm?:number;enterAt?:number;exitAt?:number;districtKnown?:boolean};
+ let samples:Sample[];
+ if(byDistrict){
+  samples=districts.map(d=>{
+   const middle=(d.from+d.to)/2, ratio=middle/geometryLength;
+   return {ratio,at:timeAt(ratio),name:d.name,position:pointAt(middle),fromKm:d.from*distance/geometryLength/1000,toKm:d.to*distance/geometryLength/1000,
+     enterAt:timeAt(d.from/geometryLength),exitAt:timeAt(d.to/geometryLength),districtKnown:d.id!==null};
+  });
+ }else{
+  const fractions=distance<30000?[0,.5,1]:distance<180000?[0,.25,.5,.75,1]:[0,1/6,2/6,3/6,4/6,5/6,1];
+  samples=fractions.filter(f=>!via||f===0||f===1||Math.abs(via.ratio-f)>.055).map(ratio=>({
+    ratio,at:timeAt(ratio),name:ratio===0?points[0].name:ratio===1?points[points.length-1].name:'Rotanın '+Math.round(distance*ratio/1000)+'. km’si',position:pointAt(geometryLength*ratio)
+  }));
+  if(via)samples.push({ratio:via.ratio,at:timeAt(via.ratio),name:via.name,position:via.position??pointAt(geometryLength*via.ratio)});
+  samples.sort((a,b)=>a.ratio-b.ratio);
+ }
  const hourly=['temperature_2m','wind_speed_10m','wind_gusts_10m','precipitation_probability','precipitation','weather_code'].join(',');
- const query=new URLSearchParams({latitude:samples.map(s=>s.position[1].toFixed(4)).join(','),longitude:samples.map(s=>s.position[0].toFixed(4)).join(','),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
- const weather=await get(FORECAST+'?'+query,signal);
- if(!Array.isArray(weather)||weather.length!==samples.length)throw new Error('Güzergâh için hava verisi alınamadı.');
- const readings=samples.map((s,i)=>{
-  const hour=Math.floor(s.at/3600000)*3600, data=weather[i]?.hourly, index=Array.isArray(data?.time)?data.time.indexOf(hour):-1;
-  const measure=(field:string)=>index>=0?number(data[field]?.[index]):null;
-  return {name:s.name,km:distance*s.ratio/1000,at:s.at,temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
+ const unique=[...new Map(samples.map(s=>[s.position.map(n=>n.toFixed(3)).join(','),s.position])).entries()];
+ const byPoint=new Map<string,unknown>();
+ const BATCH=12;
+ for(let from=0;from<unique.length;from+=BATCH){
+  const batch=unique.slice(from,from+BATCH);
+  const query=new URLSearchParams({latitude:batch.map(([,p])=>p[1].toFixed(4)).join(','),longitude:batch.map(([,p])=>p[0].toFixed(4)).join(','),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
+  const response=await get(FORECAST+'?'+query,signal).catch(e=>{if(signal.aborted)throw e;return null;});
+  const values=Array.isArray(response)?response:response&&batch.length===1?[response]:[];
+  batch.forEach(([key],i)=>byPoint.set(key,values[i]??null));
+ }
+ const readings=samples.map(s=>{
+  const hour=Math.floor(s.at/3600000)*3600;
+  const data=(byPoint.get(s.position.map(n=>n.toFixed(3)).join(',')) as {hourly?:Record<string,unknown[]>}|null)?.hourly;
+  const index=Array.isArray(data?.time)?data.time.indexOf(hour):-1;
+  const measure=(field:string)=>index>=0?number(data?.[field]?.[index]):null;
+  return {name:s.name,km:distance*s.ratio/1000,at:s.at,fromKm:s.fromKm,toKm:s.toKm,enterAt:s.enterAt,exitAt:s.exitAt,districtKnown:s.districtKnown,
+    temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
  });
  if(readings.every(r=>r.temperature===null&&r.wind===null&&r.rainChance===null&&r.precipitation===null))throw new Error('Seçilen saatler için hava tahmini yok.');
- return {distanceKm:distance/1000,durationMinutes:Math.round(seconds/60),readings};
+ return {distanceKm:distance/1000,durationMinutes:Math.round(seconds/60),readings,byDistrict};
 }
 export function weatherLabel(code:number|null){
  if(code===null)return 'Tahmin yok';

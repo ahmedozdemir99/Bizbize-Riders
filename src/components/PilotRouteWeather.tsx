@@ -36,7 +36,7 @@ export function PilotRouteWeather(){
   const controller=new AbortController();
   req.current=controller;
   setError('');setForecast(null);setLoading(true);
-  const timer=setTimeout(()=>controller.abort(),14000);
+  const timer=setTimeout(()=>controller.abort(),22000);
   try{
    const result=await getRouteForecast([from.trim(),via.trim(),to.trim()].filter(Boolean),Date.now()+offset*3600000,controller.signal);
    if(req.current===controller)setForecast(result);
@@ -54,8 +54,10 @@ export function PilotRouteWeather(){
  const readings=forecast?.readings??[];
  const assessed=readings.map(point=>({point,risk:assessRideWeather(point)}));
  const missing=assessed.filter(({risk})=>risk.incomplete).length;
+ const unnamed=readings.filter(p=>p.districtKnown===false).length;
  const verdict:RideWeatherLevel=assessed.some(x=>x.risk.level==='avoid')?'avoid':
-   assessed.some(x=>x.risk.level==='caution')?'caution':missing||!assessed.length?'unknown':'favorable';
+   assessed.some(x=>x.risk.level==='caution')?'caution':missing||unnamed||!forecast?.byDistrict?'unknown':'favorable';
+ const identified=readings.filter(p=>p.districtKnown).length;
  const resetResult=()=>{setForecast(null);setError('');};
  return <article className="riders-dial-card !min-h-0 gap-2 !border-[#4a625e]" aria-label="Güzergâh hava tahmini">
   <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff914f]"
@@ -81,12 +83,19 @@ export function PilotRouteWeather(){
      <p className="text-base font-bold">{levels[verdict].label}</p>
      <p className="text-xs">{levels[verdict].hint}</p>
      {!!missing&&<p className="mt-1 text-xs">{missing} noktada hava verisi eksik.</p>}
+     {!!unnamed&&<p className="mt-1 text-xs">{unnamed} geçişte ilçe sınırı kesinleşmedi.</p>}
+    </div>
+    <div className="mt-3">
+     <h3 className="text-sm font-bold text-[#ffe9d1]">{forecast.byDistrict?'İlçe ilçe güzergâh':'Rota üzerindeki tahmin noktaları'}</h3>
+     <p className="text-xs text-[#d3c7bc]">{forecast.byDistrict?identified+' belirlenen ilçe geçişi. Hava, her geçişin yaklaşık orta noktasında tahmin edilir.':'İlçe sınırları belirlenemedi. Aşağıda yalnızca örnek rota noktaları var.'}</p>
     </div>
     <ol className="space-y-1.5" aria-label="Rota üzerindeki tahmin noktaları">
     {assessed.map(({point:r,risk},i)=><li key={i} className="rounded-lg border border-[#533a2b] bg-[#201913] px-2.5 py-2 text-xs">
       <div className="flex items-baseline justify-between gap-2"><strong className="min-w-0 break-words text-[#ffe9d1]">{r.name}</strong><time className="shrink-0 text-[#ffad72]" dateTime={new Date(r.at).toISOString()}>{time.format(r.at)}</time></div>
+      {r.enterAt!==undefined&&r.exitAt!==undefined&&<p className="mt-1 text-[#d3c7bc]">Geçiş {time.format(r.enterAt)}–{time.format(r.exitAt)} · {format.format(r.fromKm??0)}–{format.format(r.toKm??0)} km</p>}
       <p className="mt-1 text-[#d3c7bc]">{weatherLabel(r.code)}</p>
       {(risk.level==='avoid'||risk.level==='caution')&&<p className={'mt-1 break-words rounded-md border px-1.5 py-1 '+levels[risk.level].skin}><strong>{levels[risk.level].label}:</strong> {risk.reasons.join(' · ')}</p>}
+      {risk.level==='favorable'&&<p className="mt-1 text-[#b2e1cd]">{levels.favorable.label}</p>}
       {risk.level==='unknown'&&<p className="mt-1 text-[#e9cab9]">Değerlendirme için veri eksik.</p>}
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[#e7d8cd]">
        <span className="inline-flex items-center gap-1"><Thermometer size={14} aria-hidden="true"/><span className="sr-only">Sıcaklık: </span>{value(r.temperature,' °C')}</span>
@@ -100,6 +109,7 @@ export function PilotRouteWeather(){
      <a className="underline" href="https://www.mgm.gov.tr/" target="_blank" rel="noreferrer">MGM uyarıları</a>
      <a className="underline" href="https://yol.kgm.gov.tr/" target="_blank" rel="noreferrer">KGM yol durumu</a>
      <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Hava: Open-Meteo</a>
+     <a className="underline" href="/maps/ODbL-NOTICE.md" target="_blank" rel="noreferrer">İlçe sınırları · ODbL</a>
      <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap katkıda bulunanlar</a>
      <a className="underline" href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">Rota: FOSSGIS</a>
      <a className="underline" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Haritayı düzelt</a>
