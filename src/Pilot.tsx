@@ -1,8 +1,9 @@
+import { PilotGarage } from './components/PilotGarage';
 import { PilotAttachment } from './components/PilotAttachment';
 import { PilotMediaComposer } from './components/PilotMediaComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff } from 'lucide-react';
+import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin, Mic, MicOff, VideoOff, ChevronRight } from 'lucide-react';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, mapForPilotLocation, type PilotLocation } from './services/pilotLocation';
 import { PilotBackupArchive } from './components/PilotBackupArchive';
@@ -429,9 +430,9 @@ export default function Pilot() {
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
   return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6">
-      <header className="flex items-center gap-3 rounded-2xl border border-[#263954] bg-[#101a2d] px-4 py-3 shadow-lg">
+      <header className="riders-pilot-header flex items-center gap-2 rounded-2xl border border-[#263954] px-3 py-2.5 sm:gap-3 sm:px-4">
         <BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>
-        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl leading-tight tracking-wide">BizBize Riders</h1><p className="text-xs text-[#b2c5dd]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="text-xs text-[#b2c5dd]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
         {session&&<><button type="button" aria-label="Arama geçmişi" className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Bildirimler" className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Bell size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
       </header>
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
@@ -447,8 +448,8 @@ export default function Pilot() {
         {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#3b5573] p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
         <button className="biker-btn w-full rounded-xl bg-[#861d47] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
-        <div className="flex items-center justify-between px-2 py-3 text-xs text-[#b2c5dd]"><span className="truncate">{session.user.name}</span><span>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı kesildi'}</span></div>
-        <button type="button" disabled={!!showPanel} className="mb-3 flex min-h-11 w-fit items-center gap-2 rounded-xl border border-[#4d729d] bg-[#101a2d] px-3 py-2 text-sm font-semibold text-[#b5e8ff] hover:bg-[#182640] disabled:opacity-50" onClick={()=>setGroupsOpen(true)}><Users size={18} aria-hidden="true"/>Kortejler</button>
+        <div className="h-3 shrink-0" aria-hidden="true"/>
+        {!peer&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)}/>}
         {pushOpen&&<section aria-label="Bildirim ayarları" className="mb-3 rounded-xl border border-[#263954] bg-[#101a2d] p-3">
           {!isDesktopWeb()&&!isInstalled()&&<p className="mb-3 text-sm text-[#c8daf0]">iPhone: Safari’de Paylaş → Ana Ekrana Ekle. Uygulamayı simgesinden aç.</p>}
           <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-[#861d47] px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
@@ -466,11 +467,9 @@ export default function Pilot() {
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#3b5573] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        <PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/>
-        <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
         {!peer?<section className="rounded-2xl border border-[#263954] bg-[#101a2d] p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
           {peers.length>1&&<input className="biker-input mb-3 w-full rounded-xl p-3 text-base" aria-label="Sürücü ara" placeholder="Sürücü ara…" value={riderQuery} onChange={event=>setRiderQuery(event.target.value)}/>}
-          {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{shownPeers.length===0&&<li className="text-sm text-[#b2c5dd]">Eşleşen sürücü yok.</li>}{shownPeers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-[#263954] bg-[#182640] px-4 py-3 text-left font-semibold break-words hover:border-[#4974a4]" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
+          {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{shownPeers.length===0&&<li className="text-sm text-[#b2c5dd]">Eşleşen sürücü yok.</li>}{shownPeers.map(rider=><li key={rider.id}><button aria-label={rider.name} className="riders-rider-row flex min-h-14 w-full min-w-0 items-center gap-3 rounded-xl border border-[#263954] bg-[#17253b] px-3 py-2 text-left font-semibold hover:border-[#4d83b7] hover:bg-[#1b304c]" onClick={()=>select(rider.id)}><span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#51253f] text-sm text-[#ffbace]">{Array.from(rider.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span><span className="min-w-0 flex-1 break-words">{rider.name}</span><ChevronRight size={18} className="shrink-0 text-[#8acfff]" aria-hidden="true"/></button></li>)}</ul>}
         </section>:<section className="flex max-h-[75dvh] min-h-[52dvh] flex-1 flex-col overflow-hidden rounded-2xl border border-[#263954] bg-[#101a2d]">
           <div className="flex min-w-0 items-center gap-2 border-b border-[#263954] px-3 py-2"><button className="rounded-lg border border-[#3b5573] p-2" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={18}/></button><h2 className="flex-1 truncate text-lg">{peer.name}</h2><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={18}/></button><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={18}/></button></div>
           <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları">
@@ -486,6 +485,10 @@ export default function Pilot() {
           }}/> }
           <form className="flex items-center gap-2 border-t border-[#263954] p-2" onSubmit={send}><button type="button" disabled={locating||!!busy} className="min-h-11 rounded-xl border border-[#3b5573] px-3 disabled:opacity-50" aria-label="Konum paylaş" onClick={locate}><MapPin size={18}/></button><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-[#861d47] p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
         </section>}
+        <div className="mt-3">
+        <PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/>
+        <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
+        </div>
       </>}
     </div>
   </main>;

@@ -117,3 +117,52 @@
   outline: 2px solid #75ceff;
   outline-offset: 3px;
 }
+
+.riders-pilot-skin {
+  background-color:#080c15;
+  background-image:
+    radial-gradient(ellipse at 85% 0%, #10335455 0, transparent 56%),
+    radial-gradient(ellipse at 0% 24%, #3c162c66 0, transparent 50%),
+    repeating-linear-gradient(135deg,#0c132099 0 2px,#0a101b99 2px 5px);
+}
+.riders-pilot-skin .biker-input { background:#17243b !important; color:#f1f7ff !important; }
+.riders-pilot-skin .biker-input:focus-within { box-shadow:0 0 14px #4cbbff2d; }
+.riders-pilot-header {
+  min-height: 62px;
+  background:linear-gradient(110deg,#131d2e,#0d1829 59%,#122641);
+  box-shadow:inset 0 1px #43557188,inset 3px 0 #a02c53,0 12px 24px #02050a55;
+}
+.riders-garage {
+  position:relative; isolation:isolate; overflow:hidden; min-width:0;
+  border:1px solid #365575; border-radius:1.15rem; padding:1rem 1rem .85rem;
+  background:linear-gradient(120deg,#121a2a 12%,#33152b 51%,#142f4a 100%);
+  box-shadow:inset 0 1px #7195bd44,0 12px 26px #02060b66;
+}
+.riders-garage::before {
+  position:absolute;content:'';top:0;right:0;left:0;height:3px;
+  background:linear-gradient(90deg,#e64a80,#871d47 42%,#4baff4 90%);opacity:.85;
+}
+.riders-garage-grid {
+  z-index:-1;position:absolute;inset:0;opacity:.36;
+  background:
+    linear-gradient(150deg,transparent 55%,#75c7ff44 55% 56%,transparent 56% 62%,#75c7ff55 62% 64%,transparent 64% 71%,#b34b6d55 71% 74%,transparent 74%),
+    repeating-conic-gradient(#1a2d4155 0% 25%,#07101b88 0% 50%) 0 0/16px 16px;
+}
+.riders-garage-body {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.6rem;align-items:center;}
+.riders-micro-label {display:flex;align-items:center;gap:.35rem;color:#a9e0ff;font-size:.65rem;font-weight:800;letter-spacing:.15em;}
+.riders-garage-title {font-size:clamp(2rem,8vw,3.5rem);font-weight:700;line-height:1.1;letter-spacing:.01em;text-transform:uppercase;}
+.riders-garage-title span {color:#8cd8ff;}
+.riders-garage-logo {border:1px solid #79bbf078;box-shadow:0 8px 22px #030916aa;transform:rotate(5deg);margin-inline-end:.2rem;}
+.riders-garage-footer {display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:1rem;}
+.riders-online {display:inline-flex;align-items:center;gap:.4rem;min-width:0;color:#cbd9e8;font-size:.72rem;}
+.riders-online span {display:block;width:.5rem;height:.5rem;border-radius:50%;background:#738ba4;}
+.riders-online span[data-connected=true] {background:#78d6ff; box-shadow:0 0 8px #52c8ff;}
+.riders-garage-action {
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+  min-height:44px;padding:.45rem .7rem;border:1px solid #d9639066;border-radius:.65rem;
+  background:linear-gradient(135deg,#9d2b56,#791a43);color:#fff; font-size:.82rem;font-weight:800;
+}
+.riders-garage-action:hover {background:linear-gradient(135deg,#b13865,#8f2450);}
+.riders-garage-action:disabled {opacity:.55;}
+.riders-rider-row {transition:border-color .18s ease,background .18s ease;}
+@media (prefers-reduced-motion:reduce) { .riders-rider-row {transition:none;} }

@@ -1,0 +1,24 @@
+import { ArrowUpRight,Flag,Route } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+
+export function PilotGarage({name,online,disabled,onGroups}:{
+  name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;
+}) {
+  return <section className="riders-garage mb-3" aria-label="Riders garajı">
+    <div className="riders-garage-grid" aria-hidden="true"/>
+    <div className="riders-garage-body">
+      <div className="min-w-0">
+        <p className="riders-micro-label"><Flag size={13} aria-hidden="true"/> RIDERS GARAJ</p>
+        <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
+        <p className="mt-2 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm text-[#c7d9ec]">Selam, {name}. Kortejini topla.</p>
+      </div>
+      <BrandLogo className="riders-garage-logo h-20 w-20 rounded-2xl sm:h-28 sm:w-28"/>
+    </div>
+    <div className="riders-garage-footer">
+      <span className="riders-online" role="status"><span aria-hidden="true" data-connected={online===true}/>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı yok'}</span>
+      <button type="button" aria-label="Kortejler" disabled={disabled} className="riders-garage-action" onClick={onGroups}>
+        <Route size={19} aria-hidden="true"/> Kortejler <ArrowUpRight size={16} aria-hidden="true"/>
+      </button>
+    </div>
+  </section>;
+}

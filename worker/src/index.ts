@@ -34,7 +34,7 @@ function setup(env:Env) {
   return state={envKey,app,db,notifier};
 }
 // Each fixed migration belongs only to this isolated Riders database.
-const splitMigration=(migration:string)=>migration.split(/(\$\$[\s\S]*?\$\$)/g).reduce((result:string[],piece:string,index:number)=>{
+const splitMigration=(migration:string)=>migration.replace(/^\s*--.*$/gm,'').split(/(\$\$[\s\S]*?\$\$)/g).reduce((result:string[],piece:string,index:number)=>{
   if(index%2){result[result.length-1]+=piece;return result;}
   const parts=piece.split(';');
   result[result.length-1]+=parts.shift()||'';

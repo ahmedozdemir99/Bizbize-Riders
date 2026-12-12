@@ -87,6 +87,10 @@ async function launchWorkerFixture(){
    await p.getByLabel('Davet kodu').fill(worker?.invites[i]??invite);
    await p.getByRole('button',{name:'Katıl'}).click();
   })));
+  const garage=a.getByRole('region',{name:'Riders garajı'});
+  await garage.getByRole('heading',{name:'Yol bizim.'}).waitFor();
+  await garage.getByRole('button',{name:'Kortejler'}).waitFor();
+  if(process.env.RIDERS_GARAGE_PREVIEW)await a.screenshot({path:process.env.RIDERS_GARAGE_PREVIEW,fullPage:true});
   await a.getByRole('button',{name:'Deniz'}).click();
   await b.getByRole('button',{name:'Ahmet'}).click();
   await a.getByRole('textbox',{name:'Mesaj'}).fill('Selam Riders!');
