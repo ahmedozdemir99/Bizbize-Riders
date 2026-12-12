@@ -395,3 +395,41 @@
 .riders-bike-cockpit {fill:#2b3958;stroke:#91b6df;stroke-width:2.1;}
 .riders-bike-lights {stroke:#aed8ff;stroke-width:2.6;}
 @media(min-width:650px){.riders-garage-bike{right:1.5rem;bottom:-.45rem;opacity:.66;}}
+
+/* Tactile, filled controls in the header and bottom dock. */
+.riders-head-controls {gap:.34rem;}
+.riders-head-controls>button {
+  flex:none;
+  min-width:44px;min-height:44px;padding:.4rem;
+  border-radius:.74rem;border:1px solid #6b5a79;
+  background:linear-gradient(145deg,#4d3254,#28243e 72%);
+  color:#f5eafa;
+  box-shadow:inset 0 1px #f4c9ef43,inset 0 -2px #0b10237d,0 3px 6px #080b1780;
+}
+.riders-head-controls>button:hover {background:linear-gradient(145deg,#62416a,#3b3455 72%);}
+.riders-head-controls>button:active {box-shadow:inset 0 2px 4px #080b1780;}
+.riders-head-controls .riders-route-shortcut {
+  min-width:44px;
+  border-color:#6896c3;background:linear-gradient(145deg,#345e87,#1e3b5d 72%);color:#d9f1ff;
+  box-shadow:inset 0 1px #d2eaff44,inset 0 -2px #101c337d,0 3px 6px #080b1780;
+}
+.riders-head-controls .riders-route-shortcut:hover,.riders-head-controls .riders-route-shortcut[aria-expanded=true] {background:linear-gradient(145deg,#4a78a7,#2b527d 72%);}
+.riders-bottom-dock {gap:.32rem;padding:.38rem .42rem calc(.38rem + env(safe-area-inset-bottom,0px));}
+.riders-dock-space {padding-bottom:calc(6.2rem + env(safe-area-inset-bottom,0px));}
+.riders-dock-item {
+  min-height:65px;gap:.23rem;border:1px solid #4c6285;border-radius:.82rem;
+  color:#d4e7ff;background:linear-gradient(153deg,#2b3e5f,#161f35 78%);
+  box-shadow:inset 0 1px #bfdcff3b,inset 0 -2px #080f237e,0 2px 5px #060b166e;
+}
+.riders-dock-item:hover {border-color:#7da7d4;background:linear-gradient(153deg,#38537c,#213451 78%);}
+.riders-dock-icon {width:2.5rem;height:1.65rem;border-color:#6b8db1;border-radius:.63rem;background:#3a5678;color:#e0f0ff;}
+.riders-dock-item:hover .riders-dock-icon {background:#47698e;}
+.riders-dock-item[aria-current=page] {
+  color:#fff0f6;border-color:#cf7a9e;
+  background:linear-gradient(153deg,#9c4269,#612344 80%);
+  box-shadow:inset 0 1px #f8bed646,inset 0 -2px #2114298e,0 2px 7px #090e1e;
+}
+.riders-dock-item[aria-current=page] .riders-dock-icon {background:#b7587d;border-color:#d891ac;color:#fff;}
+@media(min-width:376px) and (max-width:390px) {
+  .riders-head-controls .riders-header-history {display:grid;}
+}
