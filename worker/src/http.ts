@@ -1,3 +1,4 @@
+import {groupRequest} from './groups';
 import type { Database, Row } from './db';
 import * as dbCalls from './db';
 import type { Notifier } from './push';
@@ -88,6 +89,10 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
       const wake=()=>{ctx.waitUntil(notifier.drain().catch(()=>{}));};
+      if(path.startsWith('/v1/ride-groups')){
+        const result=await groupRequest(db,uid,path,method,()=>readBody(req,16384));
+        return result?send(result[1],result[0]):send({error:'not_found'},404);
+      }
       if(path==='/v1/session'){
         if(method==='GET')return send({user:{id:uid,name:user.name}});
         if(method==='DELETE') {
@@ -109,6 +114,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier) {
           wake();return send({message},201);
         }
       }
+      if(path==='/v1/call-history'&&method==='GET')return send({calls:await dbCalls.callHistory(db,uid)});
       if(path==='/v1/calls'){
         if(method==='GET'){
           const raw=url.searchParams.get('peerId');

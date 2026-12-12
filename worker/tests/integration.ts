@@ -12,6 +12,8 @@ const schema=await readFile(new URL('../schema.sql',import.meta.url),'utf8');
 await storage.exec(schema);await storage.exec(schema);
 const inviteMigration=await readFile(new URL('../migrations/001_invites.sql',import.meta.url),'utf8');
 await storage.exec(inviteMigration);await storage.exec(inviteMigration);
+const groupMigration=await readFile(new URL('../migrations/002_private_groups.sql',import.meta.url),'utf8');
+await storage.exec(groupMigration);await storage.exec(groupMigration);
 const db:Database={async query(text,values=[]){return (await storage.query(text,values)).rows as any[];}};
 const deliveries:Array<{address:string;payload:Record<string,any>;ttl:number}>=[];
 const fakePush:PushProvider={
@@ -129,6 +131,13 @@ assert.equal((await call('/calls/'+id,'PATCH',{status:'ended'},c.token)).status,
 assert.equal((await call('/calls/'+id,'PATCH',{status:'ended'},a.token)).value.call.status,'ended');
 await drain();
 assert.equal((await call('/calls/'+id+'/signals','POST',{candidate},b.token)).status,404);
+// Read-only history is session-scoped and excludes raw offer/answer/ICE material.
+assert.equal((await call('/call-history')).status,401);
+const historyA=(await call('/call-history','GET',undefined,a.token)).value.calls;
+assert.deepEqual(historyA,[{id,peerId:bId,peerName:'Baran',kind:'video',direction:'outgoing',status:'ended',createdAt:ringing.value.call.createdAt}]);
+assert.equal((await call('/call-history','GET',undefined,b.token)).value.calls[0].direction,'incoming');
+assert.deepEqual((await call('/call-history?userId='+aId,'GET',undefined,c.token)).value.calls,[]);
+
 
 const rejected=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
 assert.equal(rejected.status,201);
@@ -176,6 +185,44 @@ assert.equal((await call('/messages','POST',{peerId:y.user.id,text:'Synthetic on
 const smokeCall=await call('/calls','POST',{peerId:y.user.id,kind:'audio',offer},x.token);
 assert.equal(smokeCall.status,201);
 await drain();
+// Private group lifecycle with membership and cohort enforced by the API and SQL.
+await db.query("delete from riders.rate_limits where rate_key like 'signup:%'"); // Isolated suite already exercised signup.
+const d=(await call('/session','POST',{name:'Derya',accessCode:await issued()})).value;
+assert(d.token);
+assert.equal((await call('/ride-groups')).status,401);
+assert.equal((await call('/ride-groups','POST',{name:' '},a.token)).status,400);
+const createdGroup=await call('/ride-groups','POST',{name:'Özel Kortej',ownerId:cId},a.token);
+assert.equal(createdGroup.status,201,JSON.stringify(createdGroup));
+const gid=createdGroup.value.group.id;
+const gc='/ride-groups/'+gid;
+assert.equal((await call('/ride-groups','GET',undefined,a.token)).value.groups[0].owner,true);
+assert.deepEqual((await call('/ride-groups','GET',undefined,b.token)).value.groups,[]);
+assert.equal((await call(gc+'/messages','GET',undefined,b.token)).status,404);
+assert.equal((await call(gc+'/messages','POST',{text:'Gizli yazma'},b.token)).status,404);
+assert.equal((await call(gc+'/invite','POST',{peerId:bId},d.token)).status,404);
+assert.equal((await call(gc+'/invite','POST',{peerId:x.user.id},a.token)).status,404);
+assert.equal((await call(gc+'/invite','POST',{peerId:bId},a.token)).status,201);
+assert.equal((await call('/ride-groups','GET',undefined,b.token)).value.invites[0].id,gid);
+assert.equal((await call(gc+'/answer','POST',{accept:true},d.token)).status,404);
+assert.equal((await call(gc+'/messages','POST',{text:'Katılmadan önce'},a.token)).status,201);
+assert.equal((await call(gc+'/answer','POST',{accept:true},b.token)).status,200);
+assert.equal((await call(gc+'/answer','POST',{accept:true},b.token)).status,404);
+assert.deepEqual((await call(gc+'/messages','GET',undefined,b.token)).value.messages,[]);
+assert.equal((await call('/ride-groups','GET',undefined,b.token)).value.groups[0].owner,false);
+assert.equal((await call(gc+'/invite','POST',{peerId:d.user.id},b.token)).status,404);
+assert.equal((await call(gc+'/invite','POST',{peerId:d.user.id},a.token)).status,201);
+assert.equal((await call(gc+'/answer','POST',{accept:false},d.token)).status,200);
+assert.deepEqual((await call('/ride-groups','GET',undefined,d.token)).value.invites,[]);
+assert.equal((await call(gc+'/messages','GET',undefined,d.token)).status,404);
+const groupText=await call(gc+'/messages','POST',{text:'Toplanma tamam',senderId:cId},b.token);
+assert.equal(groupText.status,201);
+assert.equal(groupText.value.message.senderId,bId);
+assert.equal(groupText.value.message.senderName,'Baran');
+assert.equal((await call(gc+'/messages','GET',undefined,a.token)).value.messages.at(-1).text,'Toplanma tamam');
+assert.deepEqual((await call(gc+'/messages','GET',undefined,b.token)).value.messages,[groupText.value.message]);
+assert.equal((await call(gc+'/messages','GET',undefined,x.token)).status,404);
+assert.equal((await call(gc+'/messages','POST',{text:'x'.repeat(4001)},b.token)).status,400);
+console.log('PASS: private groups, creator-only invites, accepted membership, replay rejection, cohort and historical message isolation.');
 await db.query(`update riders.users set purge_after=now()-interval '1 second' where smoke_group=$1`,[group]);
 assert.equal((await call('/peers','GET',undefined,x.token)).status,401);
 await db.query('select riders.purge_expired_smoke()');

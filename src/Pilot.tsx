@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, Bell, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy } from 'lucide-react';
+import { ArrowLeft, Bell, History, LogOut, Phone, PhoneOff, Send, Users, Video, Volume2, Copy, MapPin } from 'lucide-react';
+import { PilotRideTools } from './components/PilotRideTools';
+import { decodePilotLocation, encodePilotLocation, mapForPilotLocation, type PilotLocation } from './services/pilotLocation';
+import { PilotRideGroups } from './components/PilotRideGroups';
+import { PilotCallHistory } from './components/PilotCallHistory';
 import { BrandLogo } from './components/BrandLogo';
 import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
 import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
@@ -25,12 +29,58 @@ function rtcConfig(): RTCConfiguration {
 }
 function buttonText(icon: ReactNode, label: string) { return <>{icon}<span>{label}</span></>; }
 
+function IncomingCallScreen({ call, caller, onAccept, onReject }: {
+  call: Call;
+  caller: string;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    return () => { if (element?.open) element.close(); };
+  }, []);
+  const video = call.kind === 'video';
+  return (
+    <dialog ref={dialog} aria-labelledby="incoming-call-name" aria-describedby="incoming-call-kind"
+      onCancel={event => event.preventDefault()}
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#101a2d] text-zinc-100 backdrop:bg-[#101a2d]"
+      style={{backgroundImage:'radial-gradient(ellipse at 50% 22%, #28172c 0%, #101e33 45%, #070f1e 72%)'}}>
+      <div className="mx-auto flex min-h-full w-full max-w-lg flex-col items-center justify-between gap-10 px-5 text-center"
+        style={{paddingTop:'max(32px, env(safe-area-inset-top, 0px))',paddingBottom:'max(32px, env(safe-area-inset-bottom, 0px))'}}>
+        <div className="flex flex-col items-center gap-3">
+          <BrandLogo className="h-12 w-12 rounded-2xl" />
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#c8daf0]">BizBize Riders</p>
+        </div>
+        <div className="flex w-full flex-1 flex-col items-center justify-center gap-4">
+          <div className="flex h-24 w-24 items-center justify-center rounded-full border border-[#70cfff]/40 bg-[#4a162f]/70 text-[#b5e8ff] shadow-xl shadow-[#1e4e72]/40" aria-hidden="true">
+            {video ? <Video size={40} /> : <Phone size={40} />}
+          </div>
+          <p id="incoming-call-kind" className="text-base font-medium text-[#b5e8ff]">{video ? 'Gelen görüntülü arama' : 'Gelen sesli arama'}</p>
+          <h2 id="incoming-call-name" className="w-full break-words text-3xl font-bold sm:text-4xl">{caller}</h2>
+        </div>
+        <div className="grid w-full grid-cols-2 gap-3 sm:gap-5">
+          <button type="button" onClick={onReject} className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl bg-red-700 px-3 py-3 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+            <PhoneOff size={26} aria-hidden="true" />Reddet
+          </button>
+          <button type="button" onClick={onAccept} className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl bg-green-700 px-3 py-3 font-semibold text-white hover:bg-green-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+            {video ? <Video size={26} aria-hidden="true" /> : <Phone size={26} aria-hidden="true" />}Cevapla
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export default function Pilot() {
   const [session,setSession] = useState(readPilotSession);
   const [peers,setPeers] = useState<Rider[]>([]);
   const [peerId,setPeerId] = useState('');
   const [messages,setMessages] = useState<Message[]>([]);
   const [draft,setDraft] = useState('');
+  const [locationPreview,setLocationPreview]=useState<{target:string;location:PilotLocation}|null>(null);
+  const [locating,setLocating]=useState(false);
   const [userName,setUserName] = useState('');
   const [accessCode,setAccessCode] = useState('');
   const [linkLoaded,setLinkLoaded] = useState(false);
@@ -38,6 +88,8 @@ export default function Pilot() {
   const [notice,setNotice] = useState('');
   const [online,setOnline] = useState<boolean | null>(null);
   const [pushOpen,setPushOpen] = useState(false);
+  const [historyOpen,setHistoryOpen] = useState(false);
+  const [groupsOpen,setGroupsOpen]=useState(false);
   const [incoming,setIncoming] = useState<Call | null>(null);
   const [active,setActive] = useState<Call | null>(null);
   const [connecting,setConnecting] = useState(false);
@@ -120,16 +172,27 @@ export default function Pilot() {
     const result=await api<{messages:Message[]}>('/messages'+peerQuery(id),session);
     if(peerRef.current===id) setMessages(result.messages);
   }
-  async function send(event:FormEvent) {
-    event.preventDefault();
-    const text=draft.trim(), target=peerId;
-    if(!session||!target||!text||busyRef.current)return;
+  async function sendText(text:string,target:string,clearDraft=false) {
+    if(!session||!target||!text||busyRef.current)return false;
     setNotice('');busyRef.current=true;setBusy('send');
     try {
       const {message}=await api<{message:Message}>('/messages',session,'POST',{peerId:target,text});
-      if(peerRef.current===target){setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);setDraft('');}
-    }catch(error){setNotice(errorLabel(error,'Mesaj gönderilemedi. Yazdığın metin korunuyor.'));}
+      if(peerRef.current===target){setMessages(list=>list.some(m=>m.id===message.id)?list:[...list,message]);if(clearDraft)setDraft('');}
+      return true;
+    }catch(error){setNotice(errorLabel(error,'Mesaj gönderilemedi. Yazdığın metin korunuyor.'));return false;}
     finally{busyRef.current=false;setBusy('');}
+  }
+  function send(event:FormEvent) {event.preventDefault();void sendText(draft.trim(),peerId,true);}
+  function locate() {
+    if(locating||!peerId)return;
+    if(!navigator.geolocation){setNotice('Bu tarayıcı konum paylaşımını desteklemiyor.');return;}
+    const target=peerId;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(({coords})=>{
+      setLocating(false);
+      if(peerRef.current===target)setLocationPreview({target,location:{latitude:coords.latitude,longitude:coords.longitude}});
+    },()=>{setLocating(false);if(peerRef.current===target)setNotice('Konum alınamadı. Telefonun konum iznini kontrol et.');},
+    {enableHighAccuracy:true,timeout:15_000,maximumAge:30_000});
   }
 
   function catchOp(error:unknown,fallback:string) { setNotice(errorLabel(error,fallback)); }
@@ -347,54 +410,60 @@ export default function Pilot() {
     conversation(peerId).catch(()=>{});
   },[peerId,session]);
 
-  const select=(id:string)=>{setMessages([]);setDraft('');setPeerId(id);setNotice('');};
-  const showPanel=connecting||active||incoming;
+  const select=(id:string)=>{setLocationPreview(null);setMessages([]);setDraft('');setPeerId(id);setNotice('');};
+  const ringingCall=incoming&&!active&&!connecting?incoming:null;
+  const showPanel=connecting||active;
   const showingCall=active??incoming;
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
-  return <main className="carbon-bg min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+  return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6">
-      <header className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3 shadow-lg">
+      <header className="flex items-center gap-3 rounded-2xl border border-[#263954] bg-[#101a2d] px-4 py-3 shadow-lg">
         <BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>
-        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl leading-tight tracking-wide">BizBize Riders</h1><p className="text-xs text-zinc-400">{session ? 'Özel birebir iletişim' : 'Özel sürücü alanı'}</p></div>
-        {session&&<><button type="button" aria-label="Bildirimler" className="p-2 rounded-lg border border-zinc-700" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Bell size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-zinc-700" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
+        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl leading-tight tracking-wide">BizBize Riders</h1><p className="text-xs text-[#b2c5dd]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
+        {session&&<><button type="button" aria-label="Arama geçmişi" className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Bildirimler" className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Bell size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#3b5573]" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
       </header>
-      {notice&&<p className="mx-1 mt-3 rounded-xl border border-orange-900 bg-zinc-950 p-3 text-sm text-orange-100" role="status">{notice}</p>}
-      {!session?<form className="my-12 space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
+      {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
+      {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)}/>}
+      {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#4974a4] bg-[#101a2d] p-3 text-sm text-[#d9f3ff]" role="status">{notice}</p>}
+      {!session?<form className="my-12 space-y-4 rounded-2xl border border-[#263954] bg-[#101a2d] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
         <h2 className="text-2xl">Sürüşe katıl</h2>
-        <p className="text-sm text-zinc-400">{linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
-        {uninstalledIphone&&<p className="rounded-lg border border-orange-900 bg-orange-950/30 p-3 text-sm text-orange-100">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
-        {uninstalledAndroid&&<p className="text-sm text-zinc-400">Kısayol için Chrome’da ⋮ → Ana ekrana ekle.</p>}
+        <p className="text-sm text-[#b2c5dd]">{linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
+        {uninstalledIphone&&<p className="rounded-lg border border-[#4974a4] bg-[#4a162f]/30 p-3 text-sm text-[#d9f3ff]">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
+        {uninstalledAndroid&&<p className="text-sm text-[#b2c5dd]">Kısayol için Chrome’da ⋮ → Ana ekrana ekle.</p>}
         <label className="block text-sm">Adın<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" required maxLength={40} autoComplete="nickname" value={userName} onChange={e=>setUserName(e.target.value)}/></label>
         <label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);setLinkLoaded(false);}}/></label>
-        {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
-        <button className="biker-btn w-full rounded-xl bg-orange-700 px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
+        {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#3b5573] p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
+        <button className="biker-btn w-full rounded-xl bg-[#861d47] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
       </form>:<>
-        <div className="flex items-center justify-between px-2 py-3 text-xs text-zinc-400"><span className="truncate">{session.user.name}</span><span>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı kesildi'}</span></div>
-        {pushOpen&&<section aria-label="Bildirim ayarları" className="mb-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-          {!isDesktopWeb()&&!isInstalled()&&<p className="mb-3 text-sm text-zinc-300">iPhone: Safari’de Paylaş → Ana Ekrana Ekle. Uygulamayı simgesinden aç.</p>}
-          <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-orange-700 px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
-          {isRidersAndroid()&&<button className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
+        <div className="flex items-center justify-between px-2 py-3 text-xs text-[#b2c5dd]"><span className="truncate">{session.user.name}</span><span>{online===null?'Bağlanıyor…':online?'Bağlı':'Bağlantı kesildi'}</span></div>
+        <button type="button" disabled={!!showPanel} className="mb-3 flex min-h-11 w-fit items-center gap-2 rounded-xl border border-[#4d729d] bg-[#101a2d] px-3 py-2 text-sm font-semibold text-[#b5e8ff] hover:bg-[#182640] disabled:opacity-50" onClick={()=>setGroupsOpen(true)}><Users size={18} aria-hidden="true"/>Kortejler</button>
+        {pushOpen&&<section aria-label="Bildirim ayarları" className="mb-3 rounded-xl border border-[#263954] bg-[#101a2d] p-3">
+          {!isDesktopWeb()&&!isInstalled()&&<p className="mb-3 text-sm text-[#c8daf0]">iPhone: Safari’de Paylaş → Ana Ekrana Ekle. Uygulamayı simgesinden aç.</p>}
+          <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-[#861d47] px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
+          {isRidersAndroid()&&<button className="rounded-lg border border-[#3b5573] px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
         </section>}
-        {showPanel&&<section className="mb-3 rounded-2xl border border-orange-800 bg-zinc-950 p-4" aria-label="Arama">
-          <h2 className="text-lg">{callPeerName||'Sürücü'} <span className="text-zinc-400">{incoming&&!active&&!connecting?'arıyor':callStatus}</span></h2>
+        {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
+          onAccept={()=>void callPeer(ringingCall.kind,ringingCall)} onReject={()=>void reject(ringingCall)} />}
+        {showPanel&&<section className="mb-3 rounded-2xl border border-[#4974a4] bg-[#101a2d] p-4" aria-label="Arama">
+          <h2 className="text-lg">{callPeerName||'Sürücü'} <span className="text-[#b2c5dd]">{callStatus}</span></h2>
           {media.local&&<div className={showingCall?.kind==='video'?'my-2 grid grid-cols-2 overflow-hidden rounded-lg bg-black':'h-0 overflow-hidden'}><video ref={remoteMedia} autoPlay playsInline aria-label="Karşı taraf"/><video ref={localMedia} autoPlay muted playsInline aria-label="Kameran"/></div>}
           <div className="mt-3 flex flex-wrap gap-2">
-          {incoming&&!connecting&&!active?<><button className="flex items-center gap-2 rounded-lg bg-green-800 px-4 py-2" onClick={()=>void callPeer(incoming.kind,incoming)}>{buttonText(<Phone size={17}/>,'Cevapla')}</button><button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" onClick={()=>void reject(incoming)}>{buttonText(<PhoneOff size={17}/>,'Reddet')}</button></>:<>
           <button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" disabled={connecting} onClick={()=>void hangUp()}>{buttonText(<PhoneOff size={17}/>,'Aramayı kapat')}</button>
-          {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
-          </>}
+          {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#3b5573] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        {!peer?<section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
-          {peers.length===0?<p className="text-sm text-zinc-400">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{peers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-left font-semibold break-words hover:border-orange-800" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
-        </section>:<section className="flex max-h-[75dvh] min-h-[52dvh] flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
-          <div className="flex min-w-0 items-center gap-2 border-b border-zinc-800 px-3 py-2"><button className="rounded-lg border border-zinc-700 p-2" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={18}/></button><h2 className="flex-1 truncate text-lg">{peer.name}</h2><button className="rounded-lg border border-zinc-700 p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={18}/></button><button className="rounded-lg border border-zinc-700 p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={18}/></button></div>
+        <PilotRideTools onDraft={peer?text=>{setDraft(text);setNotice('Sürüş özeti mesaj kutusuna hazırlandı. Gönder’e dokunarak paylaşabilirsin.');}:undefined}/>
+        {!peer?<section className="rounded-2xl border border-[#263954] bg-[#101a2d] p-4"><h2 className="mb-3 flex items-center gap-2 text-xl"><Users size={19}/>Sürücüler</h2>
+          {peers.length===0?<p className="text-sm text-[#b2c5dd]">Henüz başka sürücü yok. Diğer telefon özel davetle katılınca burada görünür.</p>:<ul aria-label="Sürücüler" className="space-y-2">{peers.map(rider=><li key={rider.id}><button className="w-full rounded-xl border border-[#263954] bg-[#182640] px-4 py-3 text-left font-semibold break-words hover:border-[#4974a4]" onClick={()=>select(rider.id)}>{rider.name}</button></li>)}</ul>}
+        </section>:<section className="flex max-h-[75dvh] min-h-[52dvh] flex-1 flex-col overflow-hidden rounded-2xl border border-[#263954] bg-[#101a2d]">
+          <div className="flex min-w-0 items-center gap-2 border-b border-[#263954] px-3 py-2"><button className="rounded-lg border border-[#3b5573] p-2" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={18}/></button><h2 className="flex-1 truncate text-lg">{peer.name}</h2><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Sesli ara" onClick={()=>void callPeer('audio')}><Phone size={18}/></button><button className="rounded-lg border border-[#3b5573] p-2 disabled:opacity-50" disabled={!!busy||!!showPanel} aria-label="Görüntülü ara" onClick={()=>void callPeer('video')}><Video size={18}/></button></div>
           <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları">
-            {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-zinc-400">Sohbeti bir mesajla başlat.</p>}
-            {messages.map(message=><div key={message.id} className={`flex ${message.senderId===session.user.id?'justify-end':'justify-start'}`}><article className={`max-w-[84%] rounded-xl p-3 ${message.senderId===session.user.id?'bg-orange-950':'bg-zinc-900'}`}><p className="whitespace-pre-wrap break-words text-sm">{message.text}</p><time className="mt-1 block text-right text-[11px] text-zinc-400">{Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}</time></article></div>)}
+            {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-[#b2c5dd]">Sohbeti bir mesajla başlat.</p>}
+            {messages.map(message=>{const location=decodePilotLocation(message.text);return <div key={message.id} className={`flex ${message.senderId===session.user.id?'justify-end':'justify-start'}`}><article className={`max-w-[84%] rounded-xl p-3 ${message.senderId===session.user.id?'bg-[#4a162f]':'bg-[#182640]'}`}>{location?<a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#3b5573] px-3 text-sm font-semibold" href={mapForPilotLocation(location)} target="_blank" rel="noopener noreferrer"><MapPin size={17}/>Konumu haritada aç</a>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}<time className="mt-1 block text-right text-[11px] text-[#b2c5dd]">{Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}</time></article></div>;})}
             <div ref={bottom}/>
           </div>
-          <form className="flex items-center gap-2 border-t border-zinc-800 p-2" onSubmit={send}><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-orange-700 p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
+          {locationPreview?.target===peerId&&<div className="flex flex-wrap items-center gap-2 border-t border-[#263954] px-3 py-2"><p className="mr-auto text-sm">Şu anki konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p><button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#3b5573] px-3 text-sm">Vazgeç</button><button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target).then(sent=>{if(sent)setLocationPreview(null);});}} className="min-h-11 rounded-lg bg-[#861d47] px-3 text-sm">Konumu gönder</button></div>}
+          <form className="flex items-center gap-2 border-t border-[#263954] p-2" onSubmit={send}><button type="button" disabled={locating||!!busy} className="min-h-11 rounded-xl border border-[#3b5573] px-3 disabled:opacity-50" aria-label="Konum paylaş" onClick={locate}><MapPin size={18}/></button><input className="biker-input w-0 flex-1 rounded-xl p-3 text-base" aria-label="Mesaj" placeholder="Mesaj yaz…" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={4000}/><button type="submit" className="rounded-xl bg-[#861d47] p-3 disabled:opacity-50" aria-label="Gönder" disabled={!!busy||!draft.trim()}><Send size={20}/></button></form>
         </section>}
       </>}
     </div>

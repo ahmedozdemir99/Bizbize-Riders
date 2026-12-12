@@ -51,7 +51,7 @@ const POPULAR_LOCATIONS = [
   { name: 'Muratpaşa, Antalya', lat: 36.8841, lng: 30.7056 },
 ];
 
-export const WeatherWidget: React.FC = () => {
+export const WeatherWidget: React.FC<{manualGps?:boolean}> = ({manualGps=false}) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -186,6 +186,10 @@ export const WeatherWidget: React.FC = () => {
     if (manual) setIsRefreshing(true);
     else setLoading(true);
 
+    if(manualGps){
+      fetchWeatherForCoords(TRABZON_YOMRA.lat,TRABZON_YOMRA.lng,TRABZON_YOMRA.name,manual);
+      return;
+    }
     // 2. Query high-accuracy GPS
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -201,7 +205,7 @@ export const WeatherWidget: React.FC = () => {
     } else {
       fetchWeatherForCoords(TRABZON_YOMRA.lat, TRABZON_YOMRA.lng, TRABZON_YOMRA.name, manual);
     }
-  }, [fetchWeatherForCoords]);
+  }, [fetchWeatherForCoords,manualGps]);
 
   useEffect(() => {
     fetchWeather();

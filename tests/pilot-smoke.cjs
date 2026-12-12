@@ -54,6 +54,7 @@ async function launchWorkerFixture(){
  const db=new PGlite();
  await db.exec(fs.readFileSync(file,'utf8'));
  await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/001_invites.sql'),'utf8'));
+ await db.exec(fs.readFileSync(require('node:path').resolve(__dirname,'../worker/migrations/002_private_groups.sql'),'utf8'));
  const invites=await Promise.all([0,1].map(()=>mintInvite(invite,Date.now()+600000)));
  const database={query:async (sql,values=[]) => (await db.query(sql,values)).rows};
  const fakeProvider={status:{androidReady:true,publicKey:'test-key'},send:async()=>201};
@@ -75,6 +76,7 @@ async function launchWorkerFixture(){
   args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  try{
   const contexts=await Promise.all([390,430].map(width=>browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true})));
+  await contexts[0].grantPermissions(['geolocation']);await contexts[0].setGeolocation({latitude:41.01234,longitude:39.76543});
   const pages=await Promise.all(contexts.map(async context=>{await context.route(routePattern,worker?.handle||serve);return context.newPage();}));
   const errors=[];for(const page of pages)page.on('pageerror',error=>errors.push(error.message));
   const [a,b]=pages;
@@ -91,9 +93,29 @@ async function launchWorkerFixture(){
   await b.getByRole('textbox',{name:'Mesaj'}).fill('Aldım.');
   await b.getByRole('button',{name:'Gönder'}).click();
   await a.getByText('Aldım.',{exact:true}).waitFor();
+  await a.getByRole('button',{name:'Konum paylaş'}).click();
+  await a.getByText(/Canlı takip açılmaz/).waitFor();
+  await a.getByRole('button',{name:'Konumu gönder'}).click();
+  const locationLink=b.getByRole('link',{name:'Konumu haritada aç'});
+  await locationLink.waitFor();
+  const locationUrl=new URL(await locationLink.getAttribute('href'));
+  assert.equal(locationUrl.hostname,'www.openstreetmap.org');
+  assert.equal(locationUrl.searchParams.get('mlat'),'41.01234');
+
   await a.getByRole('button',{name:'Sesli ara'}).click();
   const accepted=b.waitForResponse(response=>response.request().method()==='PATCH' && response.url().includes('/v1/calls/') && response.ok());
-  await b.getByRole('button',{name:'Cevapla'}).click();
+  const incoming = b.getByRole('dialog',{name:'Ahmet'});
+  await incoming.waitFor();
+  await incoming.getByText('Gelen sesli arama').waitFor();
+  const fit = await incoming.evaluate(dialog => {
+   const rect = dialog.getBoundingClientRect();
+   const buttons = [...dialog.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+   return Math.abs(rect.left) < 2 && Math.abs(rect.top) < 2 && Math.abs(rect.width - innerWidth) < 2 &&
+    Math.abs(rect.height - innerHeight) < 2 && buttons.length === 2 && buttons.every(r => r.height >= 64 && r.bottom <= innerHeight + 2);
+  });
+  assert.equal(fit,true,'Incoming call overlay must cover the viewport with large visible targets.');
+  await incoming.getByRole('button',{name:'Cevapla'}).click();
+  await incoming.waitFor({state:'hidden'});
   await accepted;
   // Actual browser offer/answer and permission flow. This host isolates local UDP/mDNS,
   // so transport connectivity and media are intentionally not asserted in this test.
@@ -103,9 +125,20 @@ async function launchWorkerFixture(){
   assert(connected.offer.sdp&&connected.answer.sdp);
   await b.getByRole('button',{name:'Aramayı kapat'}).click();
   await a.getByText('Arama sona erdi.').waitFor();
-  await a.getByRole('button',{name:'Sesli ara'}).click();
-  await b.getByRole('button',{name:'Reddet'}).click();
+  await a.getByRole('button',{name:'Görüntülü ara'}).click();
+  await incoming.getByText('Gelen görüntülü arama').waitFor();
+  await incoming.getByRole('button',{name:'Reddet'}).click();
+  await incoming.waitFor({state:'hidden'});
   await a.getByText('Arama reddedildi.').waitFor();
+  if(worker){
+   await a.getByRole('button',{name:'Arama geçmişi'}).click();
+   const hist=a.getByRole('dialog',{name:'Arama geçmişi'});
+   await hist.waitFor();
+   await hist.getByText(/Reddedildi/).first().waitFor();
+   await a.keyboard.press('Escape');
+   await hist.waitFor({state:'hidden'});
+  }
+
   for(const p of pages)assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   console.log('PASS: two mobile browsers, bidirectional private text, actual browser WebRTC SDP offer/answer, hangup and reject, no horizontal overflow ('+(worker?'actual Worker handler + local PostgreSQL':'mocked REST')+').');

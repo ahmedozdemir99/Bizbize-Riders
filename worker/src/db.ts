@@ -52,6 +52,27 @@ export async function calls(db:Database,uid:string,peer:string|null) {
       or (callee_id=$1 and ($2::uuid is null or caller_id=$2))
    order by created_at desc,id desc limit 30`,[uid,peer]);
 }
+// History is distinct from live signaling; return only the signed-in participant's metadata.
+export async function callHistory(db:Database,uid:string) {
+  return db.query(`select c.id,peer.id as "peerId",peer.name as "peerName",c.kind,
+    case when c.caller_id=$1 then 'outgoing' else 'incoming' end as direction,
+    case
+      when c.status='ringing' then 'missed'
+      when c.status='rejected' then 'rejected'
+      when c.status='ended' and c.answer is null then 'cancelled'
+      else 'ended'
+    end as status,
+    to_char(c.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
+  from riders.calls c
+  join riders.users peer on peer.id=case when c.caller_id=$1 then c.callee_id else c.caller_id end
+  where (c.caller_id=$1 or c.callee_id=$1) and (
+    c.status in ('ended','rejected')
+    or (c.status='ringing' and c.expires_at<=now())
+    or (c.status='connected' and c.updated_at<=now()-interval '6 hours')
+  )
+  order by c.created_at desc,c.id desc limit 50`,[uid]);
+}
+
 export async function createCall(db:Database,uid:string,peer:string,kind:string,offer:Row) {
   return first(db.query(`select ${callCols} from riders.start_call($1,$2,$3,$4,$5)`,
     ['call_'+crypto.randomUUID(),uid,peer,kind,JSON.stringify(offer)]));

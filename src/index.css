@@ -98,3 +98,22 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* BizBize Riders web palette. The legacy build keeps its original theme. */
+.riders-pilot-skin {
+  background: radial-gradient(ellipse at 14% 0%, #2b142f 0, transparent 38%),
+    radial-gradient(ellipse at 86% 0%, #143350 0, transparent 44%), #070f1f;
+}
+.riders-pilot-skin .biker-input {
+  background: #17243b;
+  border-color: #3b5573;
+  color: #f1f7ff;
+}
+.riders-pilot-skin .biker-input:focus-visible {
+  outline: 2px solid #75ceff;
+  outline-offset: 2px;
+}
+.riders-pilot-skin button:focus-visible, .riders-pilot-skin a:focus-visible {
+  outline: 2px solid #75ceff;
+  outline-offset: 3px;
+}
