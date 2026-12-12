@@ -30,7 +30,7 @@ export function googleMapsLocation(latitude:number,longitude:number) {
 export function PilotGoogleMapsLink({latitude,longitude}:{latitude:number;longitude:number}) {
   const url=googleMapsLocation(latitude,longitude);
   return url?<a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#645044] px-3 py-2 text-sm font-semibold text-[#ffdebf]">
+    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#566987] px-3 py-2 text-sm font-semibold text-[#ffd5e3]">
     <ExternalLink size={15} aria-hidden="true"/>Google Maps’te aç
   </a>:null;
 }
@@ -42,7 +42,7 @@ function sample(position:GeolocationPosition):LivePoint|null {
     accuracy:Number.isFinite(accuracy)&&accuracy>=0?Math.min(100000,Math.round(accuracy)):null};
 }
 
-const control='inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#645044] px-3 py-2 text-sm disabled:opacity-50';
+const control='inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#566987] px-3 py-2 text-sm disabled:opacity-50';
 const confirmControl='inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
 export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUpdate,onStop,disabled=false}:Props) {
@@ -184,16 +184,16 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
   }
 
   if(compact&&state==='idle'&&!notice)return null;
-  return <section aria-label="Canlı konum" className="shrink-0 space-y-2 rounded-xl border border-[#332b26] bg-[#151413] p-3 text-zinc-100">
+  return <section aria-label="Canlı konum" className="shrink-0 space-y-2 rounded-xl border border-[#303c53] bg-[#101827] p-3 text-zinc-100">
     {!compact&&state==='idle'&&<button type="button" disabled={disabled||!available} className={control}
       onClick={()=>{setNotice('');setState('consent');}}><MapPin size={17} aria-hidden="true"/>Canlı konum paylaş</button>}
-    {!compact&&state==='idle'&&!available&&<p className="text-xs text-[#d3c7bc]">Canlı konum bu tarayıcıda kullanılamıyor.</p>}
+    {!compact&&state==='idle'&&!available&&<p className="text-xs text-[#c5d2e6]">Canlı konum bu tarayıcıda kullanılamıyor.</p>}
     {state==='consent'&&<>
       <p className="text-sm">Konumun yalnızca bu sohbette ve uygulama açıkken güncellenir. İstediğin an durdurabilirsin.</p>
       <fieldset className="flex flex-wrap gap-2">
-        <legend className="mb-1 text-xs font-semibold text-[#d3c7bc]">Paylaşım süresi</legend>
-        {LIVE_LOCATION_OPTIONS.map(option=><label key={option.minutes} className={control+' cursor-pointer has-[:checked]:border-[#ed8a4e] has-[:checked]:bg-[#472b1b]'}>
-          <input type="radio" className="accent-[#f68b4a]" name="riders-live-duration" checked={minutes===option.minutes} onChange={()=>setMinutes(option.minutes)}/>{option.label}
+        <legend className="mb-1 text-xs font-semibold text-[#c5d2e6]">Paylaşım süresi</legend>
+        {LIVE_LOCATION_OPTIONS.map(option=><label key={option.minutes} className={control+' cursor-pointer has-[:checked]:border-[#de729d] has-[:checked]:bg-[#332441]'}>
+          <input type="radio" className="accent-[#ee77a5]" name="riders-live-duration" checked={minutes===option.minutes} onChange={()=>setMinutes(option.minutes)}/>{option.label}
         </label>)}
       </fieldset>
       <div className="flex flex-wrap gap-2">
@@ -209,10 +209,10 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
         <button type="button" onClick={()=>{if(current.current)void end(current.current,'Canlı konum paylaşımı durdu.');}}
           className={control}><Square size={15} aria-hidden="true"/>Paylaşımı durdur</button>
       </div>
-      {state!=='locating'&&<p className="text-xs text-[#d3c7bc]">Kalan süre: {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>}
+      {state!=='locating'&&<p className="text-xs text-[#c5d2e6]">Kalan süre: {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>}
       {point&&<PilotGoogleMapsLink latitude={point.latitude} longitude={point.longitude}/>}
     </>}
     {state==='stopping'&&<p role="status" className="text-sm">Paylaşım durduruluyor…</p>}
-    {notice&&<p role="status" className="text-xs text-[#d3c7bc]">{notice}</p>}
+    {notice&&<p role="status" className="text-xs text-[#c5d2e6]">{notice}</p>}
   </section>;
 }

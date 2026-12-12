@@ -12,8 +12,8 @@ type Props={
   onLiveUpdate:(id:string,point:LivePoint)=>Promise<void>;
   onLiveStop:(id:string)=>Promise<void>;
 };
-const rowButton='flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc186]';
-const tileOutline='focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffc186]';
+const rowButton='flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffaaca]';
+const tileOutline='focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffaaca]';
 const emojiOptions=[
   ['😀','Neşeli'],['😊','Gülümseme'],['😂','Kahkaha'],['😎','Güneş gözlüğü'],
   ['🤝','Tokalaşma'],['👍','Onay'],['🙌','Kutlama'],['🙏','Teşekkür'],
@@ -24,7 +24,7 @@ const emojiOptions=[
 
 function Tile({name,icon,colors,disabled=false,onClick}:{name:string;icon:ReactNode;colors:string;disabled?:boolean;onClick:()=>void}) {
   return <button type="button" disabled={disabled} onClick={onClick}
-    className={'flex min-h-[5rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl px-0.5 py-1.5 text-center text-xs font-semibold leading-tight text-[#f0e4da] hover:bg-white/5 disabled:opacity-45 '+tileOutline}>
+    className={'flex min-h-[5rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl px-0.5 py-1.5 text-center text-xs font-semibold leading-tight text-[#e7eefb] hover:bg-white/5 disabled:opacity-45 '+tileOutline}>
     <span aria-hidden="true" className={'grid h-11 w-11 shrink-0 place-items-center rounded-full '+colors}>{icon}</span>
     <span className="break-words">{name}</span>
   </button>;
@@ -84,33 +84,33 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
       onStart={onLiveStart} onUpdate={onLiveUpdate} onStop={onLiveStop}/>
     <PilotMediaComposer ref={media} compact onActiveChange={setMediaActive} disabled={locked}
       maxBytes={maxBytes} accept={accept} onSend={onFile}/>
-    <form className="relative flex shrink-0 items-center gap-2 border-t border-[#332b26] p-2" aria-label="Sohbet yazma alanı"
+    <form className="relative flex shrink-0 items-center gap-2 border-t border-[#303c53] p-2" aria-label="Sohbet yazma alanı"
       onSubmit={event=>{closeSheet();onSubmit(event);}}>
       <button type="button" aria-label="Paylaşım seçenekleri" aria-controls={sheetId} aria-haspopup="dialog" aria-expanded={!!sheet}
-        disabled={locked} className={rowButton+' border border-[#645044] bg-[#211c18] text-[#ffdebd]'}
+        disabled={locked} className={rowButton+' border border-[#566987] bg-[#17243a] text-[#ffd5e3]'}
         onClick={openSheet}><Plus size={22} aria-hidden="true"/></button>
       <input ref={textField} className="biker-input h-11 min-w-0 flex-1 rounded-3xl px-3 text-base" aria-label="Mesaj"
         placeholder="Mesaj yaz…" value={draft} onChange={event=>onDraft(event.target.value)} maxLength={4000}/>
-      {text?<button type="submit" className={rowButton+' bg-[#a43812] text-white'} aria-label="Gönder" disabled={busy}>
+      {text?<button type="submit" className={rowButton+' bg-[#a52e57] text-white'} aria-label="Gönder" disabled={busy}>
         <Send size={19} aria-hidden="true"/>
-      </button>:<button type="button" className={rowButton+' bg-[#a43812] text-white'} aria-label="Ses kaydet"
+      </button>:<button type="button" className={rowButton+' bg-[#a52e57] text-white'} aria-label="Ses kaydet"
         disabled={locked||mediaActive||!pilotVoiceAvailable()}
         onClick={()=>{closeSheet();media.current?.startVoice();}}><Mic size={19} aria-hidden="true"/></button>}
     </form>
     <dialog ref={dialog} id={sheetId} aria-labelledby={titleId}
       onCancel={event=>{event.preventDefault();sheet==='emoji'?setSheet('attachments'):closeSheet();}}
       onClick={event=>{if(event.target===event.currentTarget)closeSheet();}}
-      className="fixed inset-x-0 top-auto bottom-0 m-auto mb-0 max-h-[74dvh] w-full max-w-[30rem] overflow-auto rounded-t-[1.5rem] border border-[#49392f] bg-[#211c18] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/65">
+      className="fixed inset-x-0 top-auto bottom-0 m-auto mb-0 max-h-[74dvh] w-full max-w-[30rem] overflow-auto rounded-t-[1.5rem] border border-[#36465e] bg-[#17243a] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/65">
       <div className="px-3 pt-2 sm:px-5" style={{paddingBottom:'max(16px, env(safe-area-inset-bottom, 0px))'}}>
-        <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#786459]" aria-hidden="true"/>
+        <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-[#657894]" aria-hidden="true"/>
         <header className="mb-1.5 flex items-center gap-2 px-1">
           {sheet==='emoji'&&<button type="button" aria-label="Paylaşım seçeneklerine dön" className={rowButton}
             onClick={()=>setSheet('attachments')}><ArrowLeft size={19} aria-hidden="true"/></button>}
           <h2 id={titleId} className="min-w-0 flex-1 text-base font-semibold">{sheet==='emoji'?'Emoji':'Paylaşım seçenekleri'}</h2>
-          <button type="button" aria-label="Paylaşım seçeneklerini kapat" autoFocus className={rowButton+' text-[#efd8c6]'}
+          <button type="button" aria-label="Paylaşım seçeneklerini kapat" autoFocus className={rowButton+' text-[#e1ebf8]'}
             onClick={closeSheet}><X size={20} aria-hidden="true"/></button>
         </header>
-        {sheet==='emoji'?<div className="grid grid-cols-5 gap-1 rounded-xl border border-[#49392f] p-2">
+        {sheet==='emoji'?<div className="grid grid-cols-5 gap-1 rounded-xl border border-[#36465e] p-2">
           {emojiOptions.map(([value,name])=><button key={value} type="button" aria-label={name+' emojisini ekle'}
             onClick={()=>insertEmoji(value)} disabled={draft.length>3999} className={'min-h-11 min-w-0 rounded-lg text-xl hover:bg-white/5 disabled:opacity-45 '+tileOutline}>{value}</button>)}
         </div>:<div className="grid grid-cols-3 gap-x-2 gap-y-2 sm:grid-cols-6 sm:gap-x-1">

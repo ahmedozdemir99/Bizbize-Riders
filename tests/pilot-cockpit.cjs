@@ -60,12 +60,12 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   for(const name of ['Kişileri yönet','Sohbetlere dön']){
    const b=picker.getByRole('button',{name,exact:true});
    assert(await b.evaluate(e=>e.getBoundingClientRect().height>=44));
-   // The back button can start hovered; either orange is valid.
-   const colors=['rgb(255, 152, 88)','rgb(255, 183, 129)'];
+   // The back button can start hovered; either burgundy shade is valid.
+   const colors=['rgb(171, 53, 94)','rgb(188, 70, 114)'];
    assert(colors.includes(await b.evaluate(e=>getComputedStyle(e).backgroundColor)));
   }
   const rider=picker.getByRole('button',{name:'Deniz',exact:true});
-  assert.equal(await rider.locator('.riders-roster-emblem').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 152, 88)');
+  assert.equal(await rider.locator('.riders-roster-emblem').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(171, 53, 94)');
   assert(await picker.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await rider.click();
   await picker.waitFor({state:'hidden'});

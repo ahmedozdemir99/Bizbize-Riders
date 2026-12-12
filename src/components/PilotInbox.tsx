@@ -44,16 +44,16 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:
   {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
     <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>}
-  {loading?<p className="text-sm text-[#d3c7bc]" role="status">Sohbetler yükleniyor…</p>:!matching.length?
-   <div className="rounded-xl border border-dashed border-[#5a3d2a] px-3 py-4">
-    <p className="text-sm text-[#d3c7bc]">{error?'Sohbet listesi alınamadı.':filter?'Bu isimle sohbet bulunamadı.':'Henüz sohbet yok. Yeni sohbet düğmesinden bir sürücü seç.'}</p>
+  {loading?<p className="text-sm text-[#c5d2e6]" role="status">Sohbetler yükleniyor…</p>:!matching.length?
+   <div className="rounded-xl border border-dashed border-[#455878] px-3 py-4">
+    <p className="text-sm text-[#c5d2e6]">{error?'Sohbet listesi alınamadı.':filter?'Bu isimle sohbet bulunamadı.':'Henüz sohbet yok. Yeni sohbet düğmesinden bir sürücü seç.'}</p>
     {error&&<button type="button" className="riders-bay-control mt-2" onClick={()=>setRetry(n=>n+1)}>Tekrar dene</button>}
    </div>:
    <ul aria-label="Son sohbetler" className="space-y-2">{matching.map(thread=><li key={thread.id}>
     <button type="button" aria-label={thread.name+(thread.unread?' · Okunmamış':'')} className="riders-roster-row riders-rider-row w-full" onClick={()=>onSelect(thread)}>
       <span className="riders-roster-emblem" aria-hidden="true">{Array.from(thread.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
-      <span className="min-w-0 flex-1"><strong className="block truncate">{thread.name}</strong><span className="block truncate text-xs font-normal text-[#d3c7bc]">{thread.mine?'Sen: ':''}{thread.preview}</span></span>
-      <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-normal text-[#d3c7bc]"><time dateTime={thread.createdAt}>{timestamp(thread.createdAt)}</time>{thread.unread?<i aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ff914f]"/>:<ChevronRight size={13} aria-hidden="true"/>}</span>
+      <span className="min-w-0 flex-1"><strong className="block truncate">{thread.name}</strong><span className="block truncate text-xs font-normal text-[#c5d2e6]">{thread.mine?'Sen: ':''}{thread.preview}</span></span>
+      <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-normal text-[#c5d2e6]"><time dateTime={thread.createdAt}>{timestamp(thread.createdAt)}</time>{thread.unread?<i aria-hidden="true" className="h-2 w-2 rounded-full bg-[#85c5ff]"/>:<ChevronRight size={13} aria-hidden="true"/>}</span>
     </button></li>)}</ul>}
  </section>;
 }

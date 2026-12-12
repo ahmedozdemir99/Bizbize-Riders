@@ -15,7 +15,7 @@ const levels:Record<RideWeatherLevel,{label:string;hint:string;skin:string}>={
  favorable:{label:'Hava açısından uygun görünüyor',hint:'Örneklenen noktalarda belirgin hava riski görünmüyor.',skin:'border-[#72b496] bg-[#1c362b] text-[#def5e7]'},
  unknown:{label:'Veri yetersiz',hint:'Bu tahminle güzergâha uygunluk verilemiyor.',skin:'border-[#aa9489] bg-[#302922] text-[#f0e0d4]'},
 };
-const fieldClass='biker-input min-h-11 w-full min-w-0 rounded-lg px-2 py-2 text-base text-[#ffe9d1]';
+const fieldClass='biker-input min-h-11 w-full min-w-0 rounded-lg px-2 py-2 text-base text-[#edf3ff]';
 
 export function PilotRouteWeather({id,open,onClose}:{id:string;open:boolean;onClose:()=>void}){
  const req=useRef<AbortController|null>(null);
@@ -58,24 +58,24 @@ export function PilotRouteWeather({id,open,onClose}:{id:string;open:boolean;onCl
  const identified=readings.filter(p=>p.districtKnown).length;
  const resetResult=()=>{setForecast(null);setError('');};
  if(!open)return null;
- return <article id={id} className="riders-dial-card mt-3 !min-h-0 gap-2 !border-[#4a625e]" aria-label="Güzergâh hava tahmini">
+ return <article id={id} className="riders-dial-card mt-3 !min-h-0 gap-2 !border-[#3d638b]" aria-label="Güzergâh hava tahmini">
   <header className="flex items-center gap-2">
-   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#658780] bg-[#263c36] text-[#a8e2d1]"><Wind size={19} aria-hidden="true"/></span>
-   <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold tracking-wider text-[#a8e2d1]">SÜRÜŞ TAHMİNİ</span><strong className="block text-[#ffe9d1]">Güzergâh hava tahmini</strong><span className="block text-xs text-[#d3c7bc]">İlçe ilçe hava ve motosiklet değerlendirmesi</span></span>
+   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#6799c4] bg-[#1b3654] text-[#abd9ff]"><Wind size={19} aria-hidden="true"/></span>
+   <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold tracking-wider text-[#abd9ff]">SÜRÜŞ TAHMİNİ</span><strong className="block text-[#edf3ff]">Güzergâh hava tahmini</strong><span className="block text-xs text-[#c5d2e6]">İlçe ilçe hava ve motosiklet değerlendirmesi</span></span>
    <button type="button" className="riders-chat-head-button" aria-label="Güzergâh tahminini kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
   </header>
   <div>
    <form className="mt-1 grid gap-2 sm:grid-cols-2" onSubmit={submit}>
-    <label className="block min-w-0 text-xs text-[#d3c7bc]">Başlangıç<input className={fieldClass+' mt-1'} placeholder="Ör. Yomra, Trabzon" required minLength={2} maxLength={70} value={from} disabled={loading} onChange={e=>{resetResult();setFrom(e.target.value);}}/></label>
-    <label className="block min-w-0 text-xs text-[#d3c7bc]">Varış<input className={fieldClass+' mt-1'} placeholder="Ör. Rize" required minLength={2} maxLength={70} value={to} disabled={loading} onChange={e=>{resetResult();setTo(e.target.value);}}/></label>
-    <label className="block min-w-0 text-xs text-[#d3c7bc]">Ara durak (isteğe bağlı)<input className={fieldClass+' mt-1'} placeholder="Ör. Of, Trabzon" maxLength={70} value={via} disabled={loading} onChange={e=>{resetResult();setVia(e.target.value);}}/></label>
-    <label className="block min-w-0 text-xs text-[#d3c7bc]">Çıkış saati<select className={fieldClass+' mt-1'} value={offset} disabled={loading} onChange={e=>{resetResult();setOffset(Number(e.target.value));}}><option value={0}>Şimdi</option><option value={1}>1 saat sonra</option><option value={3}>3 saat sonra</option><option value={6}>6 saat sonra</option></select></label>
-    <p className="text-xs leading-relaxed text-[#d3c7bc] sm:col-span-2">Tahmini istediğinde girdiğin yerler Open-Meteo ve FOSSGIS rota servisine iletilir. Telefonunun konumu kullanılmaz.</p>
+    <label className="block min-w-0 text-xs text-[#c5d2e6]">Başlangıç<input className={fieldClass+' mt-1'} placeholder="Ör. Yomra, Trabzon" required minLength={2} maxLength={70} value={from} disabled={loading} onChange={e=>{resetResult();setFrom(e.target.value);}}/></label>
+    <label className="block min-w-0 text-xs text-[#c5d2e6]">Varış<input className={fieldClass+' mt-1'} placeholder="Ör. Rize" required minLength={2} maxLength={70} value={to} disabled={loading} onChange={e=>{resetResult();setTo(e.target.value);}}/></label>
+    <label className="block min-w-0 text-xs text-[#c5d2e6]">Ara durak (isteğe bağlı)<input className={fieldClass+' mt-1'} placeholder="Ör. Of, Trabzon" maxLength={70} value={via} disabled={loading} onChange={e=>{resetResult();setVia(e.target.value);}}/></label>
+    <label className="block min-w-0 text-xs text-[#c5d2e6]">Çıkış saati<select className={fieldClass+' mt-1'} value={offset} disabled={loading} onChange={e=>{resetResult();setOffset(Number(e.target.value));}}><option value={0}>Şimdi</option><option value={1}>1 saat sonra</option><option value={3}>3 saat sonra</option><option value={6}>6 saat sonra</option></select></label>
+    <p className="text-xs leading-relaxed text-[#c5d2e6] sm:col-span-2">Tahmini istediğinde girdiğin yerler Open-Meteo ve FOSSGIS rota servisine iletilir. Telefonunun konumu kullanılmaz.</p>
     <button type="submit" className="riders-bay-control min-h-11 justify-center sm:col-span-2" disabled={loading}>{loading?'Rota ve hava hesaplanıyor…':'Güzergâhı kontrol et'}</button>
    </form>
-   {error&&<p role="alert" className="mt-2 text-sm text-[#ffc294]">{error}</p>}
+   {error&&<p role="alert" className="mt-2 text-sm text-[#f7afc6]">{error}</p>}
    {forecast&&<div className="mt-3 space-y-2" aria-live="polite">
-    <p className="text-sm text-[#ffe9d1]"><strong>{format.format(Math.round(forecast.distanceKm))} km</strong> · yaklaşık {label(forecast.durationMinutes)} · TSİ</p>
+    <p className="text-sm text-[#edf3ff]"><strong>{format.format(Math.round(forecast.distanceKm))} km</strong> · yaklaşık {label(forecast.durationMinutes)} · TSİ</p>
     <div className={'rounded-lg border px-3 py-2 '+levels[verdict].skin} aria-label="Motosiklet için hava değerlendirmesi" role="group">
      <p className="text-xs font-semibold">Motosiklet · Hava değerlendirmesi</p>
      <p className="text-base font-bold">{levels[verdict].label}</p>
@@ -84,26 +84,26 @@ export function PilotRouteWeather({id,open,onClose}:{id:string;open:boolean;onCl
      {!!unnamed&&<p className="mt-1 text-xs">{unnamed} geçişte ilçe sınırı kesinleşmedi.</p>}
     </div>
     <div className="mt-3">
-     <h3 className="text-sm font-bold text-[#ffe9d1]">{forecast.byDistrict?'İlçe ilçe güzergâh':'Rota üzerindeki tahmin noktaları'}</h3>
-     <p className="text-xs text-[#d3c7bc]">{forecast.byDistrict?identified+' belirlenen ilçe geçişi. Hava, her geçişin yaklaşık orta noktasında tahmin edilir.':'İlçe sınırları belirlenemedi. Aşağıda yalnızca örnek rota noktaları var.'}</p>
+     <h3 className="text-sm font-bold text-[#edf3ff]">{forecast.byDistrict?'İlçe ilçe güzergâh':'Rota üzerindeki tahmin noktaları'}</h3>
+     <p className="text-xs text-[#c5d2e6]">{forecast.byDistrict?identified+' belirlenen ilçe geçişi. Hava, her geçişin yaklaşık orta noktasında tahmin edilir.':'İlçe sınırları belirlenemedi. Aşağıda yalnızca örnek rota noktaları var.'}</p>
     </div>
     <ol className="space-y-1.5" aria-label="Rota üzerindeki tahmin noktaları">
-    {assessed.map(({point:r,risk},i)=><li key={i} className="rounded-lg border border-[#533a2b] bg-[#201913] px-2.5 py-2 text-xs">
-      <div className="flex items-baseline justify-between gap-2"><strong className="min-w-0 break-words text-[#ffe9d1]">{r.name}</strong><time className="shrink-0 text-[#ffad72]" dateTime={new Date(r.at).toISOString()}>{time.format(r.at)}</time></div>
-      {r.enterAt!==undefined&&r.exitAt!==undefined&&<p className="mt-1 text-[#d3c7bc]">Geçiş {time.format(r.enterAt)}–{time.format(r.exitAt)} · {format.format(r.fromKm??0)}–{format.format(r.toKm??0)} km</p>}
-      <p className="mt-1 text-[#d3c7bc]">{weatherLabel(r.code)}</p>
+    {assessed.map(({point:r,risk},i)=><li key={i} className="rounded-lg border border-[#405773] bg-[#17253b] px-2.5 py-2 text-xs">
+      <div className="flex items-baseline justify-between gap-2"><strong className="min-w-0 break-words text-[#edf3ff]">{r.name}</strong><time className="shrink-0 text-[#a9d4ff]" dateTime={new Date(r.at).toISOString()}>{time.format(r.at)}</time></div>
+      {r.enterAt!==undefined&&r.exitAt!==undefined&&<p className="mt-1 text-[#c5d2e6]">Geçiş {time.format(r.enterAt)}–{time.format(r.exitAt)} · {format.format(r.fromKm??0)}–{format.format(r.toKm??0)} km</p>}
+      <p className="mt-1 text-[#c5d2e6]">{weatherLabel(r.code)}</p>
       {(risk.level==='avoid'||risk.level==='caution')&&<p className={'mt-1 break-words rounded-md border px-1.5 py-1 '+levels[risk.level].skin}><strong>{levels[risk.level].label}:</strong> {risk.reasons.join(' · ')}</p>}
       {risk.level==='favorable'&&<p className="mt-1 text-[#b2e1cd]">{levels.favorable.label}</p>}
-      {risk.level==='unknown'&&<p className="mt-1 text-[#e9cab9]">Değerlendirme için veri eksik.</p>}
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[#e7d8cd]">
+      {risk.level==='unknown'&&<p className="mt-1 text-[#d2dff4]">Değerlendirme için veri eksik.</p>}
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[#dae4f7]">
        <span className="inline-flex items-center gap-1"><Thermometer size={14} aria-hidden="true"/><span className="sr-only">Sıcaklık: </span>{value(r.temperature,' °C')}</span>
        <span className="inline-flex items-center gap-1"><Wind size={14} aria-hidden="true"/><span>Rüzgâr {value(r.wind,' km/sa')}{r.gust!==null?' · hamle '+value(r.gust,' km/sa'):''}</span></span>
        <span className="inline-flex items-center gap-1"><CloudRain size={14} aria-hidden="true"/><span>Yağış {r.rainChance===null?'—':'%'+format.format(r.rainChance)}{r.precipitation!==null?' · '+value(r.precipitation,' mm'):''}</span></span>
       </div>
     </li>)}
     </ol>
-    <p className="text-xs leading-relaxed text-[#d3c7bc]">Saatler trafik hesaba katılmadan yaklaşık verilir. Bu bir hava tahminidir, güvenlik garantisi değildir. Yol zemini, yerel rüzgâr, trafik veya kapanmalar ölçülmez. Yola çıkmadan önce resmî uyarıları ve güncel yol durumunu kontrol et.</p>
-    <p className="flex flex-wrap gap-x-2 text-xs text-[#ffad72]">
+    <p className="text-xs leading-relaxed text-[#c5d2e6]">Saatler trafik hesaba katılmadan yaklaşık verilir. Bu bir hava tahminidir, güvenlik garantisi değildir. Yol zemini, yerel rüzgâr, trafik veya kapanmalar ölçülmez. Yola çıkmadan önce resmî uyarıları ve güncel yol durumunu kontrol et.</p>
+    <p className="flex flex-wrap gap-x-2 text-xs text-[#a9d4ff]">
      <a className="underline" href="https://www.mgm.gov.tr/" target="_blank" rel="noreferrer">MGM uyarıları</a>
      <a className="underline" href="https://yol.kgm.gov.tr/" target="_blank" rel="noreferrer">KGM yol durumu</a>
      <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Hava: Open-Meteo</a>

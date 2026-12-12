@@ -54,7 +54,7 @@ export function PilotAttachment({id,label,session}:{id:string;label:string;sessi
  const Icon=photo?Image:voice?Mic:Paperclip;
  return <div ref={container} className="w-full max-w-full space-y-2">
   {!item?<button type="button" onClick={()=>void load()} disabled={busy}
-   className={'flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[#645044] px-3 text-left text-sm disabled:opacity-60 '+(photo?'h-24 w-52 justify-center bg-black/15':'')}>
+   className={'flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-[#566987] px-3 text-left text-sm disabled:opacity-60 '+(photo?'h-24 w-52 justify-center bg-black/15':'')}>
     <Icon size={17} className="shrink-0" aria-hidden="true"/><span className="break-all">{busy?(photo?'Fotoğraf açılıyor…':'Açılıyor…'):status&&photo?'Fotoğrafı yeniden aç':voice?'Ses kaydı':label}</span>
   </button>:<>
    {image&&<img src={item.url} alt={item.label} decoding="async"
@@ -62,10 +62,10 @@ export function PilotAttachment({id,label,session}:{id:string;label:string;sessi
      className="block max-h-64 max-w-full rounded-lg object-contain"/>}
    {item.mime.startsWith('audio/')&&<audio src={item.url} controls preload="metadata" className="max-w-full" aria-label="Ses kaydı"/>}
    {item.mime.startsWith('video/')&&<video src={item.url} controls playsInline preload="metadata" className="max-h-64 max-w-full rounded-lg" aria-label={item.label}/>}
-   <a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#645044] px-3 text-sm" href={item.url} download={item.label}>
+   <a className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-3 text-sm" href={item.url} download={item.label}>
      <Download size={16} aria-hidden="true"/>İndir
    </a>
   </>}
-  {status&&<p role="status" className="text-xs text-[#ffd3a5]">{status}</p>}
+  {status&&<p role="status" className="text-xs text-[#ffc0d3]">{status}</p>}
  </div>;
 }

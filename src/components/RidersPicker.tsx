@@ -10,7 +10,7 @@ export function RidersPicker({userId,peers,onClose,onSelect}:{userId:string;peer
   onCancel={ev=>{ev.preventDefault();onClose();}} onClick={ev=>{if(ev.target===ev.currentTarget)onClose();}}>
   <div className="min-w-0">
    <header className="riders-picker-head"><button type="button" className="riders-chat-head-button" aria-label="Sohbetlere dön" autoFocus onClick={onClose}><ArrowLeft size={20}/></button>
-    <div><h2 id="riders-picker-title" className="text-lg">Sürücü seç</h2><p className="text-xs text-[#d3c7bc]">Yeni sohbet</p></div>
+    <div><h2 id="riders-picker-title" className="text-lg">Sürücü seç</h2><p className="text-xs text-[#c5d2e6]">Yeni sohbet</p></div>
    </header>
    <PilotContactDirectory key={userId} userId={userId} peers={peers} onSelect={onSelect}/>
   </div>

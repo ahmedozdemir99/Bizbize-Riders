@@ -8,16 +8,16 @@ export function pilotQuoteLabel(text:string){
  return text.slice(0,160);
 }
 export function PilotQuote({quote,selfId,peerName}:{quote:NonNullable<Message['replyTo']>;selfId:string;peerName:string}){
- return <blockquote className="mb-2 min-w-0 border-l-2 border-[#ffa85f] bg-black/20 px-2 py-1 text-xs">
+ return <blockquote className="mb-2 min-w-0 border-l-2 border-[#ff9bbd] bg-black/20 px-2 py-1 text-xs">
    <p className="truncate font-semibold text-[#c0e8ff]">{quote.senderId===selfId?'Sen':peerName}</p>
    <p className="line-clamp-2 break-words text-[#d3deef]">{quote.text}</p>
  </blockquote>;
 }
 export function PilotReplyDraft({message,selfId,peerName,onCancel}:{message:Message;selfId:string;peerName:string;onCancel:()=>void}){
- return <div className="flex items-center gap-2 border-t border-[#332b26] px-3 py-2">
+ return <div className="flex items-center gap-2 border-t border-[#303c53] px-3 py-2">
    <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{message.senderId===selfId?'Kendi mesajını yanıtlıyorsun':peerName+' kişisini yanıtlıyorsun'}</p>
    <p className="truncate text-xs text-[#d3deef]">{pilotQuoteLabel(message.text)}</p></div>
-   <button type="button" onClick={onCancel} aria-label="Yanıtı kaldır" className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#645044]"><X size={15}/></button>
+   <button type="button" onClick={onCancel} aria-label="Yanıtı kaldır" className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#566987]"><X size={15}/></button>
  </div>;
 }
 export function PilotMessageTools({message,mine,clock,onReply,onReact}:{message:Message;mine:boolean;clock:string;onReply:()=>void;onReact:(emoji:DirectReaction|null)=>void}){
@@ -37,7 +37,7 @@ export function PilotMessageTools({message,mine,clock,onReply,onReact}:{message:
            const details=event.currentTarget.closest('details'); if(details)details.open=false; onReact(ownReaction===emoji?null:emoji);
          }}>{emoji}</button>)}</div>
      </details>
-     <time dateTime={message.createdAt} className="ml-auto text-[11px] text-[#d3c7bc]">{clock}</time>
+     <time dateTime={message.createdAt} className="ml-auto text-[11px] text-[#c5d2e6]">{clock}</time>
      {mine&&(message.read?<CheckCheck size={17} role="img" aria-label="Okundu" className="text-[#9bdfff]"/>:
        <Check size={16} role="img" aria-label="Gönderildi" className="text-[#d3deef]"/>)}
    </div>

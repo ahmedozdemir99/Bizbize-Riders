@@ -72,16 +72,16 @@ export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>
 
   return <dialog ref={dialog} aria-labelledby="riders-call-history"
     onCancel={event=>{event.preventDefault();if(working)return;if(selection)setSelection(null);else onClose();}}
-    className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#645044] bg-[#151413] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
-    <header className="sticky top-0 flex items-start gap-3 border-b border-[#332b26] bg-[#151413] p-4">
+    className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
+    <header className="sticky top-0 flex items-start gap-3 border-b border-[#303c53] bg-[#101827] p-4">
       <History className="mt-1 text-orange-400" size={21} aria-hidden="true"/>
       <div className="min-w-0 flex-1"><h2 id="riders-call-history" className="text-lg font-semibold">Arama geçmişi</h2>
-      <p className="text-xs text-[#d3c7bc]">Son 50 kayıt · yalnızca senin hesabında</p></div>
+      <p className="text-xs text-[#c5d2e6]">Son 50 kayıt · yalnızca senin hesabında</p></div>
       <button type="button" onClick={onClose} disabled={working} autoFocus aria-label="Arama geçmişini kapat"
-        className="rounded-lg border border-[#645044] p-2 disabled:opacity-50"><X size={18}/></button>
+        className="rounded-lg border border-[#566987] p-2 disabled:opacity-50"><X size={18}/></button>
     </header>
     <div className="space-y-3 p-4">
-      {state==='loading'&&<p role="status" className="text-sm text-[#e3d5c7]">Yükleniyor…</p>}
+      {state==='loading'&&<p role="status" className="text-sm text-[#d4e0f3]">Yükleniyor…</p>}
       {state==='error'&&<div className="space-y-3 text-sm"><p role="alert">Arama geçmişi alınamadı.</p>
       <button type="button" className="rounded-lg border border-zinc-600 px-3 py-2" onClick={()=>{setState('loading');setRetry(n=>n+1);}}>Tekrar dene</button></div>}
       {message&&<p role={danger?'alert':'status'} className={danger?'text-sm text-red-200':'text-sm text-green-200'}>{message}</p>}
@@ -103,18 +103,18 @@ export function PilotCallHistory({session,onClose}:{session:Session;onClose:()=>
           </button>
         </div>
       </section>}
-      {state==='ready'&&(!calls.length?<p className="text-sm text-[#d3c7bc]">Henüz arama kaydı yok.</p>:
+      {state==='ready'&&(!calls.length?<p className="text-sm text-[#c5d2e6]">Henüz arama kaydı yok.</p>:
         <ul className="divide-y divide-zinc-800">{calls.map(call=>{
           const Icon=call.kind==='video'?Video:Phone;
           const when=Number.isFinite(Date.parse(call.createdAt))?date.format(new Date(call.createdAt)):'';
           return <li key={call.id} className="flex items-center gap-2 py-3 sm:gap-3">
             <Icon size={18} aria-hidden="true" className="shrink-0 text-orange-400"/>
             <div className="min-w-0 flex-1"><p className="break-words font-medium">{call.peerName}</p>
-            <p className="text-xs text-[#d3c7bc]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p>
-            {when&&<time dateTime={call.createdAt} className="text-xs text-[#d3c7bc]">{when}</time>}</div>
+            <p className="text-xs text-[#c5d2e6]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p>
+            {when&&<time dateTime={call.createdAt} className="text-xs text-[#c5d2e6]">{when}</time>}</div>
             <button type="button" disabled={!!selection||working} aria-label={call.peerName+' aramasını kaldır'+(when?', '+when:'')}
               onClick={()=>ask({kind:'single',call})}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#645044] text-red-200 disabled:opacity-50">
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#566987] text-red-200 disabled:opacity-50">
               <Trash2 size={17} aria-hidden="true"/>
             </button>
           </li>;
