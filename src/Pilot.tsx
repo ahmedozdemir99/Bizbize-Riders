@@ -3,7 +3,8 @@ import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
 import {usePilotReadReceipts} from './hooks/usePilotReadReceipts';
 import type {DirectReaction} from '../shared/directReactions';
-import { PilotContactDirectory } from './components/PilotContactDirectory';
+import { PilotInbox,PilotNewChatButton } from './components/PilotInbox';
+import { RidersPicker } from './components/RidersPicker';
 import { PilotGarage } from './components/PilotGarage';
 import { PilotAttachment } from './components/PilotAttachment';
 import { PilotChatComposer } from './components/PilotChatComposer';
@@ -106,9 +107,10 @@ export default function Pilot() {
   const [pushOpen,setPushOpen] = useState(false);
   const [historyOpen,setHistoryOpen] = useState(false);
   const [groupsOpen,setGroupsOpen]=useState(false);
+  const [pickerOpen,setPickerOpen]=useState(false);
   const [homeView,setHomeView]=useState<'chats'|'cockpit'>('chats');
   const [incoming,setIncoming] = useState<Call | null>(null);
-  useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);}},[incoming]);
+  useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);setPickerOpen(false);}},[incoming]);
   const [active,setActive] = useState<Call | null>(null);
   const [connecting,setConnecting] = useState(false);
   const [media,setMedia] = useState<{local?:MediaStream;remote?:MediaStream}>({});
@@ -449,7 +451,7 @@ export default function Pilot() {
   },[peerId,session]);
 
   const select=(id:string)=>{
-    setReplyDraft(null);setLocationPreview(null);setMessages([]);setPeerId(id);
+    setPickerOpen(false);setReplyDraft(null);setLocationPreview(null);setMessages([]);setPeerId(id);
     const prepared=id?rideSummaryDraft:'';
     setDraft(prepared);
     if(prepared){
@@ -478,6 +480,7 @@ export default function Pilot() {
         <div className="min-w-0 flex-1"><h1 className="truncate text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="text-xs text-[#d3c7bc]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
         {session&&<><button type="button" aria-label="Arama geçmişi" className="p-2 rounded-lg border border-[#645044]" onClick={()=>setHistoryOpen(true)}><History size={19}/></button><button type="button" aria-label="Ayarlar" aria-expanded={pushOpen} className="p-2 rounded-lg border border-[#645044]" onClick={()=>{setPushOpen(!pushOpen);setNotice('');}}><Settings size={19}/></button><button type="button" aria-label="Çıkış yap" disabled={!!busy} className="p-2 rounded-lg border border-[#645044]" onClick={()=>void signOut()}><LogOut size={19}/></button></>}
       </header>}
+      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)}/>}
       {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8f502d] bg-[#151413] p-3 text-sm text-[#ffe9d1]" role="status">{notice}</p>}
@@ -513,7 +516,7 @@ export default function Pilot() {
           {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#645044] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
           </div>
         </section>}
-        {!peer?(homeView==='chats'?<PilotContactDirectory key={session.user.id} userId={session.user.id} peers={peers} onSelect={select}/>:null):<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
+        {!peer?(homeView==='chats'?<PilotInbox key={session.user.id} session={session} onSelect={entry=>{setPeers(items=>items.some(item=>item.id===entry.id)?items:[...items,{id:entry.id,name:entry.name}]);select(entry.id);}}/>:null):<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#332b26] bg-[#151413]">
           <header className="riders-chat-head">
             <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>{setHomeView('chats');select('');}}><ArrowLeft size={20}/></button>
             <span className="riders-chat-avatar" aria-hidden="true">{Array.from(peer.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
@@ -567,6 +570,7 @@ export default function Pilot() {
             setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
           }}/>
         </div>
+        {!peer&&homeView==='chats'&&<PilotNewChatButton onClick={()=>setPickerOpen(true)}/>}
         {!peer&&<PilotBottomNav view={groupsOpen?'groups':historyOpen?'calls':homeView} onChange={navigate}/>}
       </>}
     </div>

@@ -92,6 +92,13 @@ const sent=await call('/messages','POST',{peerId:bId,text:'Yola çıktım.',send
 assert.equal(sent.status,201,JSON.stringify(sent));
 assert.equal(sent.value.message.senderId,aId);
 assert.equal(sent.value.message.recipientId,bId);
+assert.equal((await call('/inbox')).status,401);
+const sentInbox=(await call('/inbox','GET',undefined,a.token)).value.threads;
+const readInbox=(await call('/inbox','GET',undefined,b.token)).value.threads;
+assert.deepEqual(sentInbox.map(x=>[x.id,x.preview,x.mine,x.unread]),[[bId,'Yola çıktım.',true,false]]);
+assert.deepEqual(readInbox.map(x=>[x.id,x.preview,x.mine,x.unread]),[[aId,'Yola çıktım.',false,true]]);
+assert.deepEqual((await call('/inbox?userId='+aId,'GET',undefined,c.token)).value.threads,[]);
+
 assert.match(sent.value.message.createdAt,/^\d{4}-\d\d-\d\dT.*Z$/);
 await drain();
 assert.deepEqual(deliveries.map(x=>x.address).sort(),['fcm:'+bFcm,bWeb].sort());

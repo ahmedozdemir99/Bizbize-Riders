@@ -20,6 +20,7 @@ async function serve(route) {
   const token=randomUUID(),rider={id:randomUUID(),name:body.name};people.set(token,rider);return reply(201,{token,user:rider});
  }
  if(!user)return reply(401,{error:'invalid_session'});
+ if(path==='/inbox')return reply(200,{threads:[]});
  if(path==='/session'&&method==='DELETE'){people.delete(request.headers().authorization.slice(7));return reply(200,{ok:true});}
  if(path==='/peers')return reply(200,{peers:[...people.values()].filter(p=>p.id!==user.id)});
  if(path==='/messages'&&method==='POST'){
@@ -91,8 +92,9 @@ async function launchWorkerFixture(){
   await garage.getByRole('heading',{name:'Yol bizim.'}).waitFor();
   await garage.getByRole('button',{name:'Kortejler'}).waitFor();
   if(process.env.RIDERS_GARAGE_PREVIEW)await a.screenshot({path:process.env.RIDERS_GARAGE_PREVIEW,fullPage:true});
-  await a.getByRole('button',{name:'Deniz'}).click();
-  await b.getByRole('button',{name:'Ahmet'}).click();
+  await Promise.all([a,b].map(p=>p.getByRole('button',{name:'Yeni sohbet',exact:true}).click()));
+  await a.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Deniz',exact:true}).click();
+  await b.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Ahmet',exact:true}).click();
   await a.getByRole('textbox',{name:'Mesaj'}).fill('Selam Riders!');
   await a.getByRole('button',{name:'Gönder'}).click();
   await b.getByText('Selam Riders!',{exact:true}).waitFor();
@@ -179,6 +181,7 @@ async function launchWorkerFixture(){
   await a.getByRole('button',{name:'Ayarlar',exact:true}).click();
   await a.getByText('Sohbet yedeği',{exact:true}).waitFor();
   await a.getByRole('button',{name:'Ayarlar',exact:true}).click();
+  await a.getByRole('button',{name:'Yeni sohbet',exact:true}).click();
   await a.getByRole('button',{name:'Kişileri yönet'}).click();
   await a.getByRole('button',{name:'Görünenleri seç'}).click();
   a.once('dialog',x=>x.accept());

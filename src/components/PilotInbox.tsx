@@ -1,0 +1,60 @@
+import {useEffect,useState} from 'react';
+import {ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
+import {api,type Session} from '../services/pilot';
+
+type Thread={id:string;name:string;preview:string;mine:boolean;createdAt:string;unread:boolean};
+const time=new Intl.DateTimeFormat('tr-TR',{hour:'2-digit',minute:'2-digit'});
+const date=new Intl.DateTimeFormat('tr-TR',{day:'2-digit',month:'short'});
+const timestamp=(iso:string)=>{
+ const value=new Date(iso),now=new Date();
+ if(!Number.isFinite(value.getTime()))return '';
+ return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
+};
+
+export function PilotInbox({session,onSelect}:{session:Session;onSelect:(entry:Thread)=>void}){
+ const [threads,setThreads]=useState<Thread[]>([]);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState(false);
+ const [query,setQuery]=useState('');
+ const [retry,setRetry]=useState(0);
+ useEffect(()=>{
+  let live=true,pending=false;
+  async function load(){
+   if(!live||document.hidden||pending)return;pending=true;
+   try{
+    const data=await api<{threads:Thread[]}>('/inbox',session);
+    if(live){setThreads(data.threads);setError(false);}
+   }catch{if(live)setError(true);}
+   finally{pending=false;if(live)setLoading(false);}
+  }
+  void load();
+  const timer=setInterval(load,14000);
+  document.addEventListener('visibilitychange',load);
+  return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
+ },[session,retry]);
+ const filter=query.trim().toLocaleLowerCase('tr-TR');
+ const visible=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
+ return <section className="riders-bay" aria-label="Sohbetler">
+  <div className="mb-3 flex items-center gap-2.5"><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
+    <div><p className="riders-bay-caption">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>
+  </div>
+  {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
+    <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
+  </div>}
+  {loading?<p className="text-sm text-[#d3c7bc]" role="status">Sohbetler yükleniyor…</p>:!visible.length?
+   <div className="rounded-xl border border-dashed border-[#5a3d2a] px-3 py-4">
+    <p className="text-sm text-[#d3c7bc]">{error?'Sohbet listesi alınamadı.':filter?'Bu isimle sohbet bulunamadı.':'Henüz sohbet yok. Yeni sohbet düğmesinden bir sürücü seç.'}</p>
+    {error&&<button type="button" className="riders-bay-control mt-2" onClick={()=>setRetry(n=>n+1)}>Tekrar dene</button>}
+   </div>:
+   <ul aria-label="Son sohbetler" className="space-y-2">{visible.map(thread=><li key={thread.id}>
+    <button type="button" aria-label={thread.name+(thread.unread?' · Okunmamış':'')} className="riders-roster-row riders-rider-row w-full" onClick={()=>onSelect(thread)}>
+      <span className="riders-roster-emblem" aria-hidden="true">{Array.from(thread.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
+      <span className="min-w-0 flex-1"><strong className="block truncate">{thread.name}</strong><span className="block truncate text-xs font-normal text-[#d3c7bc]">{thread.mine?'Sen: ':''}{thread.preview}</span></span>
+      <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-normal text-[#d3c7bc]"><time dateTime={thread.createdAt}>{timestamp(thread.createdAt)}</time>{thread.unread?<i aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ff914f]"/>:<ChevronRight size={13} aria-hidden="true"/>}</span>
+    </button></li>)}</ul>}
+ </section>;
+}
+
+export function PilotNewChatButton({onClick}:{onClick:()=>void}){
+ return <button className="riders-new-chat" type="button" aria-label="Yeni sohbet" title="Yeni sohbet" onClick={onClick}><MessageSquarePlus size={25} aria-hidden="true"/></button>;
+}

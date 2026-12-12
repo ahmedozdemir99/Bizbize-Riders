@@ -272,3 +272,22 @@
 .riders-speed-display .riders-dial-number {position:absolute;top:52%;left:50%;transform:translate(-50%,0);padding:0 .2rem;gap:.2rem;white-space:nowrap;border-radius:.3rem;background:#181613;}
 .riders-speed-display .riders-dial-number strong {font-size:1.5rem;}
 .riders-speed-display .riders-dial-number span {font-size:.62rem;}
+
+.riders-new-chat {
+  position:fixed; z-index:23; right:max(.9rem,calc((100vw - 42rem)/2 + .9rem));
+  bottom:calc(5.15rem + env(safe-area-inset-bottom,0px)); width:3.25rem;height:3.25rem;
+  display:grid;place-items:center;border-radius:1rem;color:#fff1e6;
+  background:linear-gradient(135deg,#b94417,#922e0e);
+  border:1px solid #f88b50;box-shadow:0 8px 20px #000a,inset 0 1px #ffc19a77;
+}
+.riders-new-chat:hover {background:#bd4b1d;}
+.riders-picker {
+  position:fixed;inset:0;margin:auto;width:min(100%,34rem);max-width:none;
+  max-height:92dvh;overflow:auto;padding:.6rem;
+  border:1px solid #49372b;border-radius:1.1rem;background:#151311;color:#fff3e8;
+}
+.riders-picker::backdrop {background:#060503b8;}
+.riders-picker-head {display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem;padding:.15rem 0 .45rem;border-bottom:1px solid #4b3628;}
+@media(max-width:540px){
+  .riders-picker {width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top,.4rem);}
+}
