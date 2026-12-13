@@ -13,7 +13,7 @@ export function PilotContactDirectory({session,peers,onSelect,hidden,saveHidden}
   const visibleSelected=selected.filter(id=>filtered.some(rider=>rider.id===id));
   const hiddenCount=peers.filter(rider=>hidden.includes(rider.id)).length;
   const save=(next:string[])=>{
-    if(saveHidden(next)){setSelected([]);setNotice('');}
+    if(saveHidden(next)){setSelected([]);setNotice('');if(!peers.some(rider=>next.includes(rider.id)))setShowHidden(false);}
     else setNotice('Liste bu cihazda kaydedilemedi.');
   };
   const remove=(ids:string[])=>{

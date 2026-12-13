@@ -35,7 +35,7 @@ const call=({id,name})=>({id:'call_'+id,peerId:id,peerName:name,direction:'incom
  const picker=page.getByRole('dialog',{name:'Sürücü seç'});
  await picker.getByRole('button',{name:'Gizlenenler (1)'}).click();
  await picker.getByRole('button',{name:'Veli',exact:true}).click();
- await picker.getByRole('button',{name:'Sürücülere dön'}).click();
+ assert.equal(await picker.getByRole('button',{name:'Sürücülere dön'}).count(),0);
  await picker.getByRole('button',{name:'Kişileri yönet'}).click();
  await picker.getByRole('button',{name:'Deniz kişisini kaldır'}).click();
  await picker.getByRole('button',{name:'Sohbetlere dön'}).click();
