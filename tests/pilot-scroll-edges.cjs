@@ -28,12 +28,20 @@ const app=process.env.PILOT_TEST_URL||'http://127.0.0.1:3915',api='https://rider
     over:getComputedStyle(document.documentElement).overscrollBehaviorY,
     bottom:getComputedStyle(document.querySelector('.riders-bottom-dock')).paddingBottom}));
   assert.equal(home.height,home.client,'short home must fit, even with Android system insets');
+  const homeViewport=p.locator('.riders-home-viewport');
+  assert.equal(await homeViewport.evaluate(el=>getComputedStyle(el).position),'fixed');
+  const frame=await homeViewport.boundingBox();
   assert.equal(home.over,'none');
   assert(parseFloat(home.bottom)>22);
   await p.mouse.move(200,450);await p.mouse.wheel(0,1500);
   assert.equal(await p.evaluate(()=>window.scrollY),0);
+  await p.mouse.wheel(0,-1500);
+  assert.deepEqual(await homeViewport.boundingBox(),frame,'home shell is pinned to the same coordinates after either pull');
+  assert.equal(await p.locator('.riders-home-content').evaluate(el=>el.scrollTop),0);
+
   await p.getByRole('button',{name:'Kokpit',exact:true}).click();
   await p.getByRole('region',{name:'Nazar ayeti ve yolculuk duası'}).waitFor();
+  assert.equal(await homeViewport.count(),0);
   await p.evaluate(()=>window.scrollTo(0,1e5));
   assert(await p.evaluate(()=>window.scrollY>0),'long cockpit can scroll');
   await p.getByRole('button',{name:'Garaja dön',exact:true}).click();

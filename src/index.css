@@ -688,3 +688,16 @@ html:has(.riders-pilot-skin),body:has(.riders-pilot-skin) {
 .riders-pilot-skin dialog,.riders-pilot-skin [role=log] {overscroll-behavior-y:none;}
 
 @media(max-width:450px){.riders-inbox-heading-icon{display:none;}}
+
+
+/* The garage is a fixed shell, not a short document that can be pulled away.
+   Only overflowing real content may scroll inside it on unusually short displays. */
+html:has(.riders-home-viewport),body:has(.riders-home-viewport) {overflow:hidden;}
+.riders-home-viewport {position:fixed;inset:0;height:100dvh;min-height:0;overflow:hidden;}
+.riders-home-content {min-height:0;overflow-y:auto;overscroll-behavior:none;}
+@media(max-width:600px) and (max-height:670px){
+ .riders-home-viewport .riders-garage-hero {min-height:13.75rem;padding-block:.85rem;gap:.6rem;}
+ .riders-home-viewport .riders-garage-hero .riders-garage-body {min-height:5.5rem;}
+ .riders-home-viewport .riders-garage-hero .riders-garage-actions>button {min-height:3rem;}
+ .riders-home-viewport .riders-home-dials {margin-top:-.25rem;}
+}
