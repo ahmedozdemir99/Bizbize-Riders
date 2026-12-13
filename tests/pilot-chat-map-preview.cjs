@@ -44,7 +44,9 @@ const staticPoint='41.01234,39.76543',livePoint='40.99876,39.77123';
   await p.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Deniz',exact:true}).click();
   const log=p.getByRole('log',{name:'Sohbet mesajları'}),card=log.getByLabel('Paylaşılan sabit konum');
   await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).waitFor();
-  assert.equal(await card.getByRole('img').count(),0);
+  await card.getByRole('img',{name:/Paylaşılan konum haritası/}).waitFor();
+  await card.locator('svg path[fill-rule=evenodd]').first().waitFor();
+  assert.equal(await card.getByText('Enlem',{exact:true}).count(),1);
   assert.equal(new URL(await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href')).searchParams.get('center'),staticPoint);
   const target=new URL(await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href'));
   assert.equal(target.pathname,'/maps/@');
@@ -59,17 +61,17 @@ const staticPoint='41.01234,39.76543',livePoint='40.99876,39.77123';
   }
 
   const live=p.getByRole('complementary',{name:'Paylaşılan canlı konum'});
-  await live.getByRole('link',{name:'Google Maps’te aç',exact:true}).waitFor();
+  await live.getByRole('img',{name:/Canlı konum haritası/}).waitFor();
   assert.equal(new URL(await live.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href')).searchParams.get('center'),livePoint);
   await live.getByText(/Deniz · .*güncellendi/).waitFor();
   assert((await live.boundingBox()).height<150,'Live map must not occupy a large slice of the small chat screen');
   assert.equal(await p.evaluate(()=>window.geoReads),0);
-  assert.equal(ownMapLoad,0,'Chat location cards must not load the separate district preview');
+  assert.equal(ownMapLoad,1,'The previews share a single local district download');
   assert(!network.some(url=>/tile\.|openstreetmap|maps\.googleapis|mapbox|geocoding|41\.01234|39\.76543|40\.99876|39\.77123/i.test(url)),JSON.stringify(network));
   assert.equal(await log.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   await live.waitFor({state:'hidden',timeout:9000});
   await card.waitFor();
   assert(!await p.locator('a[href*="40.99876"]').count(),'Expired exact coordinates must be absent from rendered links');
-  console.log('PASS: location cards use Google directly, no passive map requests, Android bridge on tap, live expiry');
+  console.log('PASS: local free previews with Google only on tap, Android bridge, live expiry');
  }finally{await b.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

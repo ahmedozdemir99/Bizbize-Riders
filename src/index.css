@@ -686,3 +686,5 @@ html:has(.riders-pilot-skin),body:has(.riders-pilot-skin) {
 .riders-page-viewport {display:flex;min-height:100dvh;flex-direction:column;box-sizing:border-box;}
 .riders-page-viewport:has(.riders-bottom-dock) {padding-bottom:0;}
 .riders-pilot-skin dialog,.riders-pilot-skin [role=log] {overscroll-behavior-y:none;}
+
+@media(max-width:450px){.riders-inbox-heading-icon{display:none;}}

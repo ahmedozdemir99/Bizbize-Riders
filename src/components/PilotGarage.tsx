@@ -3,7 +3,7 @@ import {VinvinSquirrel} from './RidFrog';
 import type {Rider} from '../services/pilot';
 import { ChainEdge,MotorcycleWatermark } from './RidersMotifs';
 import { BrandLogo } from './BrandLogo';
-import { ArrowUpRight,Flag,Route } from 'lucide-react';
+import { ArrowUpRight,Flag,Mic,Route } from 'lucide-react';
 import { PilotNewChatButton } from './PilotInbox';
 
 export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent,ridRef,ridOpen,onRid}:{
@@ -22,7 +22,7 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
       <button type="button" ref={ridRef} className="riders-rid-button" title="Vınvın · Sürüş asistanı"
         aria-label="Vınvın sürüş asistanı" aria-haspopup="dialog" aria-expanded={ridOpen} onClick={onRid}>
         <VinvinSquirrel className="riders-vinvin-squirrel"/>
-        <span>Vınvın</span>
+        <span className="inline-flex items-center gap-0.5">Vınvın <Mic size={10} aria-hidden="true" data-vinvin-mic=""/></span>
       </button>
       <BrandLogo className="riders-garage-logo rounded-2xl"/>
     </div>

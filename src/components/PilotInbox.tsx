@@ -1,3 +1,4 @@
+import {PilotRidButton} from './RidFrog';
 import {RidersEngraving} from './RidersMotifs';
 import {PilotDriverIdentity} from './PilotDriverProfile';
 import {useEffect,useState} from 'react';
@@ -13,7 +14,7 @@ const timestamp=(iso:string)=>{
  return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
 };
 
-export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:{session:Session;visible:boolean;onBack:()=>void;onNewChat:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void}){
+export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent,onRid,ridDisabled}:{session:Session;visible:boolean;onBack:()=>void;onNewChat:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void;onRid?:(target:HTMLButtonElement)=>void;ridDisabled?:boolean}){
  const [threads,setThreads]=useState<Thread[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState(false);
@@ -39,10 +40,11 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:
  const matching=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
  return <section className="riders-bay riders-engraved-shell" aria-label="Sohbetler">
   <RidersEngraving kind="exhaust"/>
-  <div className="mb-3 flex flex-wrap items-center gap-2">
-    <button type="button" className="riders-chat-head-button" aria-label="Ana sayfaya dön" onClick={onBack}><ArrowLeft size={19} aria-hidden="true"/></button><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
-    <div><p className="riders-bay-caption">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>
-    <div className="ml-auto"><PilotNewChatButton onClick={onNewChat}/></div>
+  <div className="mb-3 flex items-center gap-1 sm:gap-2">
+    <button type="button" className="riders-chat-head-button" aria-label="Ana sayfaya dön" onClick={onBack}><ArrowLeft size={19} aria-hidden="true"/></button><span className="riders-instrument-icon riders-inbox-heading-icon"><MessageCircle size={19} aria-hidden="true"/></span>
+    <div className="min-w-0 flex-1"><p className="riders-bay-caption truncate">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>
+    {onRid&&<PilotRidButton onOpen={onRid} disabled={ridDisabled}/>}
+    <PilotNewChatButton onClick={onNewChat}/>
   </div>
   {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
     <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>

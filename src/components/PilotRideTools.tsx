@@ -1,3 +1,4 @@
+import {PilotRidButton} from './RidFrog';
 import {PilotTravelScript} from './PilotTravelScript';
 import {RidersEngraving} from './RidersMotifs';
 import {PilotRideJournal} from './PilotRideJournal';
@@ -6,7 +7,7 @@ import {lazy,Suspense,useState,useEffect,useRef} from 'react';
 import { Gauge } from 'lucide-react';
 const Speedometer=lazy(()=>import('./SpeedometerWidget').then(mod=>({default:mod.SpeedometerWidget})));
 const Weather=lazy(()=>import('./WeatherWidget').then(mod=>({default:mod.WeatherWidget})));
-export function PilotRideTools({onDraft,compact=false,userId}:{compact?:boolean;userId?:string;onDraft?:(text:string)=>void}){
+export function PilotRideTools({onDraft,compact=false,userId,onRid,ridDisabled}:{compact?:boolean;userId?:string;onDraft?:(text:string)=>void;onRid?:(target:HTMLButtonElement)=>void;ridDisabled?:boolean}){
   const [record,setRecord]=useState(()=>({userId,data:userId?readRideJournal(userId):emptyJournal}));
   const data=record.userId===userId?record.data:emptyJournal;
   const snapshot=useRef({userId,data});snapshot.current={userId,data};
@@ -32,7 +33,8 @@ export function PilotRideTools({onDraft,compact=false,userId}:{compact?:boolean;
     {!compact&&<RidersEngraving kind="dragon"/>}
     {!compact&&<div className="mb-3 flex items-center gap-2.5">
       <span className="riders-instrument-icon"><Gauge size={19} aria-hidden="true"/></span>
-      <div><p className="riders-bay-caption">SÜRÜŞ KOKPİTİ</p><h2 className="text-lg leading-tight">Sürüş araçları</h2></div>
+      <div className="min-w-0 flex-1"><p className="riders-bay-caption">SÜRÜŞ KOKPİTİ</p><h2 className="text-lg leading-tight">Sürüş araçları</h2></div>
+      {onRid&&<PilotRidButton onOpen={onRid} disabled={ridDisabled}/>}
     </div>}
     <div className="riders-dial-grid">
       <Suspense fallback={<p className="riders-dial-card">Göstergeler açılıyor…</p>}>

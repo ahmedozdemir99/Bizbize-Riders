@@ -773,7 +773,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
       {session&&kaskOpen&&!incoming&&<PilotKask open={kaskOpen} onClose={closeRid} onCommand={executeRidCommand}
         gemini={{
           status:signal=>api('/rid/gemini',session,'GET',undefined,signal),
-          ask:(prompt,signal)=>api('/rid/gemini',session,'POST',{prompt,consent:true},signal),
+          ask:(prompt,signal,previous)=>api('/rid/gemini',session,'POST',{prompt,consent:true,...(previous?{previous}:{})},signal),
         }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&profileOpen&&!incoming&&!showPanel&&<PilotDriverProfile session={session} onClose={()=>setProfileOpen(false)}/>}
@@ -803,7 +803,6 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
       </form>):<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
         {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>openRid()}/>}
-        {!peer&&homeView!=='garage'&&<div className="mb-2 flex justify-end"><PilotRidButton onOpen={openRid} disabled={!!showPanel||!!ringingCall} wide/></div>}
         {pushOpen&&<section aria-label="Ayarlar" className="mb-3 rounded-xl border border-[#303c53] bg-[#101827] p-3">
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#c5d2e6]">Bildirimler</p>
@@ -836,7 +835,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
           media={media} muted={muted} facing={facing} cameraBusy={cameraBusy} cameraNote={cameraNote} onFlip={()=>void flipCamera()} cameraOff={cameraOff} onEnd={()=>void hangUp()}
           onMute={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}
           onCamera={()=>{if(cameraJob.current)return;const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}/>}
-        {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onNewChat={()=>setPickerOpen(true)} onSelect={openRider} onRecent={setRecentRiders}/>}
+        {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onNewChat={()=>setPickerOpen(true)} onSelect={openRider} onRecent={setRecentRiders} onRid={openRid} ridDisabled={!!showPanel||!!ringingCall}/>}
         {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#303c53] bg-[#101827]">
           <header className="riders-chat-head">
             <button type="button" className="riders-chat-head-button" aria-label="Sürücülere dön" onClick={()=>select('')}><ArrowLeft size={20}/></button>
@@ -904,7 +903,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
             }}/>
         </section>}
         <div className="mt-3" hidden={!!peer||homeView==='chats'}>
-          <PilotRideTools userId={session?.user.id} compact={homeView==='garage'} onDraft={text=>{
+          <PilotRideTools onRid={openRid} ridDisabled={!!showPanel||!!ringingCall} userId={session?.user.id} compact={homeView==='garage'} onDraft={text=>{
             setRideSummaryDraft(text);
             setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
           }}/>

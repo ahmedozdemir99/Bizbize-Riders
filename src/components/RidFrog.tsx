@@ -1,3 +1,4 @@
+import {Mic} from 'lucide-react';
 /** Copper squirrel with a curled tail and a burgundy road helmet. */
 export function VinvinSquirrel({size=32,className}:{size?:number;className?:string}){
  return <svg width={size} height={size} className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
@@ -17,10 +18,10 @@ export function VinvinSquirrel({size=32,className}:{size?:number;className?:stri
  </svg>;
 }
 
-export function PilotRidButton({onOpen,disabled,label='Vınvın sürüş asistanı',wide=false}:{
- onOpen:(target:HTMLButtonElement)=>void;disabled?:boolean;label?:string;wide?:boolean;
+export function PilotRidButton({onOpen,disabled,label='Vınvın sürüş asistanı'}:{
+ onOpen:(target:HTMLButtonElement)=>void;disabled?:boolean;label?:string;
 }){
- return <button type="button" aria-label={label} title="Vınvın · Sesli komut" aria-haspopup="dialog" disabled={disabled}
-  className={'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#9acd83] bg-[#244a34] px-1.5 text-[#e7ffcd] hover:bg-[#315b3f] focus-visible:outline-2 disabled:opacity-45 '+(wide?'px-2.5 text-xs font-semibold':'')}
-  onClick={e=>onOpen(e.currentTarget)}><VinvinSquirrel size={24}/>{wide&&<span>Vınvın · Sesli komut</span>}</button>;
+ return <button type="button" aria-label={label} title="Vınvın" aria-haspopup="dialog" disabled={disabled}
+  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl border border-[#9acd83] bg-[#244a34] px-1.5 text-[#e7ffcd] hover:bg-[#315b3f] focus-visible:outline-2 disabled:opacity-45"
+  onClick={e=>onOpen(e.currentTarget)}><VinvinSquirrel size={21}/><Mic size={13} aria-hidden="true" data-vinvin-mic=""/></button>;
 }
