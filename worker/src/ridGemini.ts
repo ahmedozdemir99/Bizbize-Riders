@@ -85,7 +85,7 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=(inp
     let phase='fetch';
     try {
       const res=await fetcher(endpoint,{
-        method:'POST',credentials:'omit',redirect:'error',
+        method:'POST',credentials:'omit',redirect:'manual',
         headers:{'content-type':'application/json',accept:'application/json','x-goog-api-key':key},
         signal:AbortSignal.timeout(14000),
         body:JSON.stringify({
@@ -94,6 +94,19 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=(inp
           generationConfig:{candidateCount:1,maxOutputTokens:1200,thinkingConfig:{thinkingLevel:'LOW'}},
         }),
       });
+      if(res.status>=300&&res.status<400){
+        const location=res.headers.get('location');
+        let host='unknown';
+        let shape='other';
+        try {
+          const dest=new URL(location||'',endpoint), initial=new URL(endpoint);
+          host=/^[a-z0-9.-]{1,120}$/.test(dest.hostname)?dest.hostname:'unknown';
+          if(dest.pathname===initial.pathname)shape='same-path';
+          else if(dest.pathname.endsWith(':generateContent'))shape='gen-path';
+        }catch{}
+        report?.('redirect_'+res.status+'_'+host+'_'+shape);
+        return null;
+      }
       phase='decode';
       if(!res.ok){
         if(report){
