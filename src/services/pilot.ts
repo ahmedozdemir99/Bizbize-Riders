@@ -31,7 +31,9 @@ export async function api<T>(path: string, session: Session | null, method = 'GE
   if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1'].includes(base.hostname))) {
     throw new Error('Riders sunucusu bağlantısı güvenli değil.');
   }
-  const timeout=AbortSignal.timeout(10_000);
+  // Live source lookup and Gemini run in sequence. Don't cut off their
+  // response at the normal short chat/poll deadline.
+  const timeout=AbortSignal.timeout(path==='/rid/gemini'&&method==='POST'?26_000:10_000);
   const requestSignal=signal?(typeof AbortSignal.any==='function'?AbortSignal.any([signal,timeout]):signal):timeout;
   const res = await fetch(`${PILOT_URL}/v1${path}`, {
     method, credentials: 'omit', cache: 'no-store', redirect: 'error',

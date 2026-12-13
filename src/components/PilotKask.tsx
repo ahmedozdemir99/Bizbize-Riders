@@ -186,7 +186,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    controller.abort();
    setBusy(false);
    fail('Gemini zamanında yanıt vermedi. Sorun kutuda kaldı.');
-  },22000);
+  },25500);
   try{
    const result=await gemini.ask(prompt,controller.signal,previousTurns.current.length?previousTurns.current:undefined);
    if(ctl.current!==controller)return;
