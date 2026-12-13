@@ -73,7 +73,7 @@ async function boundedJson(res:Response):Promise<unknown|null>{
   return JSON.parse(value+decoder.decode());
 }
 
-export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetch):RidGeminiLoader|null {
+export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetch,report?:(code:string)=>void):RidGeminiLoader|null {
   // This administrator-only flag is a confirmation, not a programmatic
   // billing check: do not set it until the separate project is verified unbilled.
   const key=env.RID_GEMINI_API_KEY;
@@ -93,7 +93,23 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
           generationConfig:{candidateCount:1,maxOutputTokens:1200,thinkingConfig:{thinkingLevel:'LOW'}},
         }),
       });
-      return parseRidGeminiAnswer(await boundedJson(res));
-    } catch{return null;}
+      if(!res.ok){
+        if(report){
+          let reason='';
+          try {
+            const detail=await boundedJson(new Response(res.body,{headers:res.headers})) as {error?:{details?:{reason?:string}[]}}|null;
+            reason=detail?.error?.details?.map(d=>d.reason).find(v=>typeof v==='string'&&['ACCESS_TOKEN_TYPE_UNSUPPORTED','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','SERVICE_DISABLED','BILLING_DISABLED','API_KEY_EXPIRED','CONSUMER_INVALID','LOCATION_POLICY_VIOLATED'].includes(v))||'';
+          }catch{}
+          report('upstream_'+res.status+(reason?'_'+reason:''));
+        }
+        return null;
+      }
+      const data=await boundedJson(res);
+      const answer=parseRidGeminiAnswer(data);
+      const c=(data as {candidates?:{finishReason?:string}[]}|null)?.candidates?.[0];
+      const finish=['STOP','SAFETY','MAX_TOKENS','RECITATION'].find(v=>v===c?.finishReason);
+      report?.(answer?'ok':data?'empty_'+(finish||'other'):'invalid_payload');
+      return answer;
+    } catch(err){report?.(err instanceof Error&&['TimeoutError','AbortError'].includes(err.name)?'timeout':'network');return null;}
   };
 }

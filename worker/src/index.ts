@@ -10,7 +10,7 @@ import mediaMigration from '../migrations/004_direct_attachments.sql';
 import meetupMigration from '../migrations/005_ride_meetups.sql';
 import groupMigration from '../migrations/002_private_groups.sql';
 import {neon} from '@neondatabase/serverless';
-import type {Database} from './db';
+import {rateLimit,type Database} from './db';
 import {createApp} from './http';
 import {cleanOutbox,createNotifier,createProvider} from './push';
 import {createTurnIssuer} from './turn';
@@ -80,6 +80,24 @@ export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
+      // Temporary incident check: fixed nonpersonal prompt, expiring challenge.
+      if(url.pathname==='/v1/health/rid-probe'&&request.method==='POST'&&Date.now()<1797150294079){
+        const token=request.headers.get('authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+        if(token){
+          const supplied=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+          const expected=Uint8Array.from('f61361f368632712dc88d7734f7f59c97dbedf3c61f671fa2f0d7fc9f017f803'.match(/../g)!,v=>parseInt(v,16));
+          const difference=new Uint8Array(supplied).reduce((v,byte,i)=>v|(byte^expected[i]),0);
+          if(difference===0){
+            const {db}=setup(env);
+            if(!await rateLimit(db,'rid-gemini-probe-20261213',2)) return Response.json({result:'limit'},{status:429});
+            let code='not_configured';
+            const load=createRidGeminiLoader(env,fetch,result=>{code=result;});
+            const answer=await load?.('Türkiye’nin başkenti neresidir? Tek kelimeyle yanıtla.');
+            return Response.json({result:code,answered:!!answer&&/Ankara/i.test(answer)},{headers:{'cache-control':'no-store'}});
+          }
+        }
+        return new Response(null,{status:404});
+      }
       if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
         return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true,directMessageHide:true,groupMessageTools:true},{headers:{'cache-control':'no-store'}});
