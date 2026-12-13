@@ -1,3 +1,4 @@
+import {RidersEngraving} from './RidersMotifs';
 import {PilotDriverIdentity} from './PilotDriverProfile';
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
@@ -36,7 +37,8 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:
  if(!visible)return null;
  const filter=query.trim().toLocaleLowerCase('tr-TR');
  const matching=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
- return <section className="riders-bay" aria-label="Sohbetler">
+ return <section className="riders-bay riders-engraved-shell" aria-label="Sohbetler">
+  <RidersEngraving kind="exhaust"/>
   <div className="mb-3 flex flex-wrap items-center gap-2">
     <button type="button" className="riders-chat-head-button" aria-label="Ana sayfaya dön" onClick={onBack}><ArrowLeft size={19} aria-hidden="true"/></button><span className="riders-instrument-icon"><MessageCircle size={19} aria-hidden="true"/></span>
     <div><p className="riders-bay-caption">RIDERS İLETİŞİM</p><h2 className="text-lg leading-tight">Sohbetler</h2></div>

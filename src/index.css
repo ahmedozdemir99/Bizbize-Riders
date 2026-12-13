@@ -4,13 +4,13 @@
   body {
     background-color: #000000;
     color: #f4f4f5;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Riders Manrope', sans-serif;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: 'Oswald', sans-serif;
+    font-family: 'Riders Barlow', sans-serif;
   }
 }
 
@@ -83,7 +83,7 @@
 .leaflet-container {
   background: #18181b !important;
   border-radius: 0.75rem;
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-family: 'Riders Manrope', sans-serif !important;
 }
 
 .leaflet-tile {
@@ -185,7 +185,7 @@
   background:linear-gradient(150deg,#162136,#121722);
   border:1px solid #2b4374;border-radius:.65rem;width:2.4rem;height:2.4rem;
 }
-.riders-roster-emblem {font-family:'Oswald',sans-serif;font-size:1rem;box-shadow:inset 0 0 0 2px #12151c;}
+.riders-roster-emblem {font-family:'Riders Barlow',sans-serif;font-size:1rem;box-shadow:inset 0 0 0 2px #12151c;}
 .riders-roster-row {
   display:flex;align-items:center;gap:.75rem;min-height:3.55rem;min-width:0;flex:1;padding:.45rem .6rem;
   border:1px solid #242f45;border-radius:.78rem;text-align:left;font-weight:700;
@@ -207,9 +207,9 @@
 }
 .riders-dial-head {display:flex;align-items:center;gap:.35rem;color:#87b4f0;}
 .riders-dial-head svg,.riders-dial-meta svg {flex:none;}
-.riders-dial-head h3 {color:#e7eef6;font-family:'Plus Jakarta Sans',sans-serif;font-size:.74rem;font-weight:800;}
+.riders-dial-head h3 {color:#e7eef6;font-family:'Riders Manrope',sans-serif;font-size:.74rem;font-weight:800;}
 .riders-dial-number {display:flex;align-items:baseline;gap:.35rem;padding-block:.1rem;}
-.riders-dial-number strong {font-family:'Oswald',sans-serif;font-size:1.75rem;line-height:1.12;letter-spacing:.025em;font-weight:600;color:#eef5fd;}
+.riders-dial-number strong {font-family:'Riders Barlow',sans-serif;font-size:1.75rem;line-height:1.12;letter-spacing:.025em;font-weight:600;color:#eef5fd;}
 .riders-dial-number span,.riders-dial-meta span {color:#b2c4d9;font-size:.66rem;}
 .riders-dial-meta {display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;color:#78abee;font-size:.71rem;}
 .riders-dial-status {min-height:1.1rem;font-size:.69rem;line-height:1.35;color:#a5b8d1;overflow-wrap:anywhere;}
@@ -324,7 +324,7 @@ html:has(.riders-chat-viewport),body:has(.riders-chat-viewport) {overflow:hidden
 .riders-quick-chat {display:flex;align-items:center;flex-wrap:wrap;gap:.38rem .65rem;margin-top:.72rem;padding-top:.62rem;border-top:1px solid #5479a945;}
 .riders-quick-chat-label {font-weight:750;font-size:.66rem;letter-spacing:.055em;color:#90b5e5;}
 .riders-quick-chat div {display:flex;flex-wrap:wrap;gap:.32rem;}
-.riders-quick-chat button {width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,#223864,#141c2e);border:1px solid #5182c2;color:#d9e8f9;font-family:'Oswald',sans-serif;font-size:1.1rem;font-weight:650;}
+.riders-quick-chat button {width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(140deg,#223864,#141c2e);border:1px solid #5182c2;color:#d9e8f9;font-family:'Riders Barlow',sans-serif;font-size:1.1rem;font-weight:650;}
 .riders-quick-chat button:hover {background:#243e75;}
 
 /* Keep the rider chooser legible against the asphalt theme. */
@@ -630,4 +630,48 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 .riders-inbox-stripes .riders-roster-row:hover {background:var(--riders-row-fill);}
 .riders-inbox-stripes .riders-roster-emblem {
  border-color:var(--riders-row-edge);background:var(--riders-row-avatar);color:var(--riders-row-ink);box-shadow:none;
+}
+
+
+/* Self-hosted, Turkish-capable type for the pilot. No font requests to third parties. */
+@font-face {
+ font-family:'Riders Manrope';src:url('/fonts/riders-manrope.woff') format('woff');font-weight:200 800;font-display:swap;
+}
+@font-face {
+ font-family:'Riders Barlow';src:url('/fonts/riders-barlow.woff') format('woff');font-weight:700;font-display:swap;
+}
+.riders-pilot-skin {font-family:'Riders Manrope',system-ui,sans-serif;}
+.riders-pilot-skin :is(h1,h2) {font-family:'Riders Barlow','Arial Narrow',system-ui,sans-serif;font-weight:700;}
+.riders-pilot-skin .riders-garage-title {font-weight:700;letter-spacing:.026em;}
+.riders-pilot-skin .riders-bay-caption {letter-spacing:.16em;}
+.riders-pilot-skin .riders-dial-head h3 {font-family:'Riders Manrope',system-ui,sans-serif;}
+.riders-pilot-skin :is(.riders-dial-number strong,.riders-quick-chat button,.riders-roster-emblem) {
+ font-family:'Riders Barlow','Arial Narrow',system-ui,sans-serif;font-weight:700;
+}
+.riders-pilot-skin .riders-message-bubble p {line-height:1.5;}
+.riders-pilot-header,.riders-engraved-shell {position:relative;isolation:isolate;overflow:hidden;}
+.riders-engraving {
+ position:absolute;z-index:-1;pointer-events:none;user-select:none;width:clamp(7rem,42%,14rem);height:auto;
+ opacity:.15;
+}
+.riders-engraving-flame {right:1rem;bottom:-1.6rem;color:#f38baf;transform:rotate(-12deg);}
+.riders-engraving-exhaust {right:.35rem;bottom:.15rem;color:#8ac7fc;transform:rotate(-10deg);}
+.riders-engraving-dragon {right:.5rem;top:.12rem;color:#e78aab;transform:rotate(-7deg);opacity:.13;}
+
+
+@font-face {
+ font-family:'Riders Naskh';src:url('/fonts/riders-naskh.woff') format('woff');font-weight:400 700;font-display:swap;
+}
+.riders-travel-script {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;margin-top:.75rem;padding:.6rem .7rem;
+ border:1px solid #354357;border-radius:.8rem;
+ background:radial-gradient(ellipse at top right,#23324a,transparent 78%),#182234;
+ box-shadow:inset 0 2px 7px #07121f85;
+}
+.riders-travel-script figure+figure {border-top:1px solid #687a873d;padding-top:.52rem;}
+.riders-travel-script figcaption {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.35rem;color:#b8c6db;font-size:.67rem;}
+.riders-travel-script figcaption a {text-decoration:underline;text-underline-offset:2px;}
+.riders-travel-script [lang=ar] {
+ margin-top:.25rem;color:#e0d6c2;text-align:right;text-wrap:pretty;font-family:'Riders Naskh','Noto Naskh Arabic',serif;
+ font-size:1.04rem;line-height:1.75;font-weight:500;letter-spacing:normal;
 }

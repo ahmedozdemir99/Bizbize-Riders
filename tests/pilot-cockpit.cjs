@@ -63,6 +63,17 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert.deepEqual(await p.locator('.riders-head-controls>button').evaluateAll(paint),width<=375?[burgundy,blue,burgundy]:[burgundy,blue,burgundy,blue]);
   await dock.getByRole('button',{name:'Kokpit',exact:true}).click();
   await cockpit.getByRole('heading',{name:'Sürüş araçları'}).waitFor();
+  const script=cockpit.getByRole('region',{name:'Nazar ayeti ve yolculuk duası'});
+  await script.waitFor();
+  assert.equal(await script.locator('[lang="ar"][dir="rtl"]').count(),2);
+  assert(await script.locator('p').first().evaluate(el=>getComputedStyle(el).direction==='rtl'&&el.scrollWidth<=el.clientWidth+1));
+  await p.evaluate(async()=>{await document.fonts.ready;});
+  assert(await p.evaluate(()=>['Riders Manrope','Riders Barlow','Riders Naskh'].every(name=>
+    Array.from(document.fonts).some(face=>face.family.replace(/["']/g,'')===name&&face.status==='loaded'))));
+  const dragon=cockpit.locator('.riders-engraving-dragon');
+  assert.equal(await dragon.getAttribute('aria-hidden'),'true');
+  assert(await dragon.evaluate(el=>getComputedStyle(el).pointerEvents==='none'&&Number(getComputedStyle(el).opacity)<.2));
+
   assert(await speed.locator('.riders-speed-art').isVisible(),'full cockpit retains the gauge');
 
   assert.deepEqual(await dock.getByRole('button').evaluateAll(paint),[burgundy,blue,burgundy,blue]);

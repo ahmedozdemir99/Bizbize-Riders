@@ -1,3 +1,5 @@
+import {PilotTravelScript} from './PilotTravelScript';
+import {RidersEngraving} from './RidersMotifs';
 import {PilotRideJournal} from './PilotRideJournal';
 import {readRideJournal,emptyJournal,journalKey,journalToday,type GpsRide,type RideJournal} from '../services/pilotRideJournal';
 import {lazy,Suspense,useState,useEffect,useRef} from 'react';
@@ -26,7 +28,8 @@ export function PilotRideTools({onDraft,compact=false,userId}:{compact?:boolean;
     update({...current.data,rides:[{id:crypto.randomUUID(),date:journalToday(),distanceKm:distanceMeters/1000,
       durationMinutes:Math.max(0,durationSeconds/60),route:'',note:'',source:'gps'},...current.data.rides]},'GPS sürüşü deftere kaydedildi.');
   }
-  return <section className={compact?"riders-home-dials":"riders-bay"} aria-label="Sürüş araçları">
+  return <section className={compact?"riders-home-dials":"riders-bay riders-engraved-shell"} aria-label="Sürüş araçları">
+    {!compact&&<RidersEngraving kind="dragon"/>}
     {!compact&&<div className="mb-3 flex items-center gap-2.5">
       <span className="riders-instrument-icon"><Gauge size={19} aria-hidden="true"/></span>
       <div><p className="riders-bay-caption">SÜRÜŞ KOKPİTİ</p><h2 className="text-lg leading-tight">Sürüş araçları</h2></div>
@@ -37,6 +40,7 @@ export function PilotRideTools({onDraft,compact=false,userId}:{compact?:boolean;
         <Weather cockpit manualGps compact={compact}/>
       </Suspense>
     </div>
+    {!compact&&<PilotTravelScript/>}
     {!compact&&userId&&<PilotRideJournal key={userId} data={data} update={update} notice={notice}/>}
   </section>;
 }
