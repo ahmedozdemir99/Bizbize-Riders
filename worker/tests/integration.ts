@@ -169,7 +169,7 @@ assert.equal(reply.status,201,JSON.stringify(reply.value));
 assert.deepEqual(reply.value.message.replyTo,{id:mid,senderId:aId,text:'Yola çıktım.'});
 assert.deepEqual((await dm(a.token,bId)).value.messages.find(m=>m.id===reply.value.message.id).replyTo,reply.value.message.replyTo);
 assert.deepEqual((await quote(b.token,aId,fileId)).value.message.replyTo,{id:fileId,senderId:aId,text:'Ek dosya',attachment:{label:'rotam.pdf',mime:'application/pdf'}});
-const loc=(await call('/messages','POST',{peerId:bId,text:'[Riders konumu] 41.010,39.715'},a.token)).value.message;
+const loc=(await call('/messages','POST',{peerId:bId,text:'[Riders konumu] 41.01000,39.71500'},a.token)).value.message;
 assert.deepEqual((await quote(b.token,aId,loc.id)).value.message.replyTo,{id:loc.id,senderId:aId,text:'Konum',location:{latitude:41.01,longitude:39.715}});
 await drain();
 assert(deliveries.every(({payload})=>!JSON.stringify(payload).includes('Yola çıktım.')&&!JSON.stringify(payload).includes('Yanıt.')));
