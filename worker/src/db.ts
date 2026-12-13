@@ -44,14 +44,14 @@ export async function register(db:Database,name:string,hash:string,invite:Invite
   return first(db.query(`select id,name from riders.redeem_invite($1,$2,$3,$4,$5,$6)`,
     [crypto.randomUUID(),name,hash,invite.digest,invite.expiresAt,invite.smokeGroup]));
 }
-export async function rateLimit(db:Database,key:string,perMinute:number) {
+export async function rateLimit(db:Database,key:string,limit:number,window: "minute"|"hour" = "minute") {
   const entry=await first(db.query(`insert into riders.rate_limits(rate_key,minute,count)
-  values($1,date_trunc('minute',now()),1)
+  values($1,date_trunc($3::text,now()),1)
   on conflict(rate_key) do update set
     count=case when riders.rate_limits.minute=excluded.minute then riders.rate_limits.count+1 else 1 end,
     minute=excluded.minute
   where riders.rate_limits.minute<>excluded.minute or riders.rate_limits.count<$2
-  returning count`,[key,perMinute]));
+  returning count`,[key,limit,window]));
   return !!entry;
 }
 export async function peers(db:Database,uid:string) {

@@ -124,6 +124,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const [pairMode,setPairMode]=useState(false);
   const [pairCode,setPairCode]=useState('');
   const [linkLoaded,setLinkLoaded] = useState(false);
+  const [inviteMode,setInviteMode] = useState(false);
+  const openAndroidSignup=isRidersAndroidBuild()&&!inviteMode&&!linkLoaded;
   const [busy,setBusy] = useState('');
   const [notice,setNotice] = useState('');
   const [online,setOnline] = useState<boolean | null>(null);
@@ -229,12 +231,16 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     if(busyRef.current||uninstalledIphone)return;
     setNotice('');busyRef.current=true;setBusy('auth');
     try {
-      const result=await api<Session>('/session',null,'POST',{name:userName.trim(),accessCode:accessCode.trim()});
+      const result=await api<Session>(openAndroidSignup?'/session/android-signup':'/session',null,'POST',{name:userName.trim(),...(!openAndroidSignup?{accessCode:accessCode.trim()}:{})});
       if(typeof result.token!=='string'||typeof result.user?.id!=='string')throw new Error('Session invalid');
       writePilotSession(result);setSession(result);setAccessCode('');setLinkLoaded(false);
     } catch(error){
       if(error instanceof PilotError && error.code==='invalid_or_expired_invite')setNotice('Davet kodu geçersiz veya süresi dolmuş. Yeni bir davet iste.');
       else if(error instanceof PilotError && error.code==='invite_used_or_unavailable')setNotice('Bu davet kullanılmış veya artık geçerli değil. Yeni bir davet iste.');
+      else if(error instanceof PilotError&&error.code==='signup_name_unavailable')setNotice('Bu ad kullanılıyor. Ayırt edici bir ad seç veya mevcut hesabını bağla.');
+      else if(error instanceof PilotError&&error.code==='signup_rate_limited')setNotice('Kayıt sınırına ulaşıldı. Daha sonra tekrar dene.');
+      else if(error instanceof PilotError&&error.code==='signup_capacity')setNotice('Şu anda yeni hesap açmak için yer yok. Mevcut hesaplar çalışmaya devam eder.');
+      else if(error instanceof PilotError&&error.code==='invalid_name')setNotice('Adın 2–40 karakter olmalı.');
       else setNotice(errorLabel(error,'Giriş yapılamadı. İnternet bağlantını kontrol et.'));
     }
     finally{busyRef.current=false;setBusy('');}
@@ -787,18 +793,19 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         <p className="text-sm text-[#c5d2e6]">Web’de açık Riders hesabında Ayarlar → Bu hesabı Android’e bağla bölümünden kod oluştur.</p>
         <label className="block text-sm">Eşleştirme kodu<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required minLength={32} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} value={pairCode} onChange={e=>setPairCode(e.target.value)}/></label>
         <button className="biker-btn min-h-11 w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||!pairCode.trim()}>{busy==='pair'?'Bağlanıyor…':'Hesabı bağla'}</button>
-        <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(false);setPairCode('');setNotice('');}}>Davet ekranına dön</button>
+        <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(false);setPairCode('');setNotice('');}}>Geri dön</button>
       </form>:<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
         <h2 className="text-2xl">Sürüşe katıl</h2>
-        <p className="text-sm text-[#c5d2e6]">{linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
+        <p className="text-sm text-[#c5d2e6]">{openAndroidSignup?'Adını yazıp kendi Riders hesabını oluştur. Davet kodu gerekmez.':linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
         {uninstalledIphone&&<p className="rounded-lg border border-[#8e4165] bg-[#391e37]/30 p-3 text-sm text-[#edf3ff]">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
         {uninstalledAndroid&&<p className="text-sm text-[#c5d2e6]">Kısayol için Chrome’da ⋮ → Ana ekrana ekle.</p>}
-        <label className="block text-sm">Adın<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" required maxLength={40} autoComplete="nickname" value={userName} onChange={e=>setUserName(e.target.value)}/></label>
-        <label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);setLinkLoaded(false);}}/></label>
+        <label className="block text-sm">Adın<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" required minLength={2} maxLength={40} autoComplete="nickname" value={userName} onChange={e=>setUserName(e.target.value)}/></label>
+        {!openAndroidSignup&&<label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);if(linkLoaded)setInviteMode(true);setLinkLoaded(false);}}/></label>}
         {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#566987] p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
-        <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
+        <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':openAndroidSignup?'Hesap oluştur':'Katıl'}</button>
         {isRidersAndroidBuild()&&<>
           <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#a98bc0] bg-[#223453] font-semibold" onClick={()=>{setPairMode(true);setNotice('');}}>Mevcut hesabımı bağla</button>
+          <button type="button" disabled={!!busy} className="mx-auto block min-h-11 px-3 text-sm text-[#c5d2e6] underline" onClick={()=>{setInviteMode(openAndroidSignup);setLinkLoaded(false);setAccessCode('');setNotice('');}}>{openAndroidSignup?'Davet kodum var':'Kodsuz kayıt ol'}</button>
           <p className="text-center text-xs text-[#c5d2e6]">BizBize Riders Android {import.meta.env.VITE_RIDERS_ANDROID_VERSION||''}</p>
         </>}
       </form>):<>

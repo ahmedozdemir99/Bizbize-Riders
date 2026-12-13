@@ -85,11 +85,40 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
         if(url.searchParams.get('feature')==='rid-guidance')return send({ok:true,ridNews:true,ridReference:true,ridConversationHistory:true,ridGeminiConfigured:!!gemini});
+        if(url.searchParams.get('feature')==='android-signup')return send({ok:true,androidSignup:settings.inviteSigningKey.length>=24});
         if(url.searchParams.get('feature')==='chat-preview')return send({ok:true,chatPreview:true});
         if(url.searchParams.get('feature')==='call-reliability')return send({ok:true,codeReady:true,turnConfigured:!!turn});
         return send({ok:true});
       }
       if(path==='/v1/push'&&method==='GET')return send(notifier.status);
+      if(path==='/v1/session/android-signup'&&method==='POST'){
+        // Origin selects the Android UI; it is not proof that a caller is the official APK.
+        // No existing session can be claimed here, even when a display name matches.
+        if(origin!==nativeOrigin)return send({error:'android_app_required'},403);
+        if(settings.inviteSigningKey.length<24)return send({error:'signup_not_configured'},503);
+        const body=await readBody(req,512);
+        const name=typeof body.name==='string'?body.name.normalize('NFC').trim().replace(/ +/g,' '):'';
+        if(name.length<2||name.length>40||/[\p{C}]/u.test(name))return send({error:'invalid_name'},400);
+        const ip=req.headers.get('CF-Connecting-IP')||'local';
+        const scoped=(value:string)=>hash(settings.inviteSigningKey+'|android-signup|'+value);
+        if(!await dbCalls.rateLimit(db,'android-signup:ip:'+await scoped(ip),2,'hour'))
+          return send({error:'signup_rate_limited'},429);
+        const canonical=name.toLocaleLowerCase('tr');
+        if(!await dbCalls.rateLimit(db,'android-signup:name:'+await scoped(canonical),1,'hour'))
+          return send({error:'signup_name_unavailable'},409);
+        const names=await db.query('select name from riders.users where smoke_group is null limit 200');
+        if(names.some(row=>String(row.name).normalize('NFC').trim().replace(/ +/g,' ').toLocaleLowerCase('tr')===canonical))
+          return send({error:'signup_name_unavailable'},409);
+        if(!await dbCalls.rateLimit(db,'android-signup:global',8,'hour'))
+          return send({error:'signup_rate_limited'},429);
+        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+        // Reuse the existing atomic insert and its shared 200-account cap.
+        const user=await dbCalls.register(db,name,await hash(token),{
+          digest:await hash('android-signup:'+crypto.randomUUID()),
+          expiresAt:new Date(Date.now()+60_000).toISOString(),smokeGroup:null,
+        });
+        return user?send({token,user},201):send({error:'signup_capacity'},409);
+      }
       if(path==='/v1/session'&&method==='POST'){
         if(settings.inviteSigningKey.length<24)return send({error:'signup_not_configured'},503);
         const body=await readBody(req,2048);
