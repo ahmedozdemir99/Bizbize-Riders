@@ -1,3 +1,8 @@
+import groupMediaMigration from '../migrations/017_group_private_media.sql';
+import groupVoiceMigration from '../migrations/016_group_voice_messages.sql';
+import groupLiveMapMigration from '../migrations/015_group_live_map.sql';
+import groupVideoMigration from '../migrations/014_group_video.sql';
+import {cleanGroupVideo} from './groupVideo';
 import devicePairingMigration from '../migrations/013_device_pairing.sql';
 import groupMessageToolsMigration from '../migrations/012_group_message_tools.sql';
 import directMessageHideMigration from '../migrations/011_direct_message_hide.sql';
@@ -67,6 +72,10 @@ const migrations=[
   {sql:meetupMigration,check:`to_regclass('riders.ride_meetups') is not null and to_regclass('riders.ride_meetup_attendance') is not null`},
   {sql:directMessageHideMigration,check:`to_regclass('riders.direct_message_hides') is not null`},
   {sql:groupMessageToolsMigration,check:`to_regclass('riders.ride_group_message_hides') is not null and exists(select 1 from information_schema.columns where table_schema='riders' and table_name='ride_group_messages' and column_name='reply_to')`},
+  {sql:groupLiveMapMigration,check:"to_regclass('riders.ride_group_live_locations') is not null"},
+  {sql:groupVoiceMigration,check:"to_regclass('riders.ride_group_voice_messages') is not null"},
+  {sql:groupMediaMigration,check:"to_regclass('riders.ride_group_media_parts') is not null"},
+  {sql:groupVideoMigration,check:"to_regclass('riders.ride_video_signals') is not null"},
 ];
 let webSchemaReady=false;
 async function initializeWebSchema(env:Env){
@@ -83,9 +92,9 @@ export default {
   async fetch(request:Request,env:Env,ctx:Context) {
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools','device-pair'].includes(url.searchParams.get('feature')||'')){
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools','device-pair','group-video'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
-        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true,directMessageHide:true,groupMessageTools:true,devicePairing:true},{headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true,directMessageHide:true,groupMessageTools:true,devicePairing:true,groupVideo:true},{headers:{'cache-control':'no-store'}});
       }
       if(url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
@@ -97,6 +106,9 @@ export default {
       const {notifier,db}=setup(env);
       await notifier.drain();
       await cleanOutbox(db);
+      await cleanGroupVideo(db).catch(()=>{});
+      await db.query("delete from riders.ride_group_media where message_id is null and staged_at<now()-interval '30 minutes'").catch(()=>{});
+      await db.query("delete from riders.ride_group_live_locations where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.live_location where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.command_upcoming_links where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.device_pairing where expires_at<=now()").catch(()=>{});

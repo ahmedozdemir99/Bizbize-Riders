@@ -1,3 +1,5 @@
+import {convoyMediaMarker} from '../../shared/convoyMedia';
+import {convoyVoiceMarker} from '../../shared/convoyVoice';
 import {meetupRequest} from './meetups';
 import {first,rateLimit,type Database,type Row} from './db';
 
@@ -174,7 +176,7 @@ export async function groupRequest(db:Database,uid:string,path:string,method:str
     const body=await read();
     const text=typeof body.text==='string'?body.text.trim():'';
     const replyTo=body.replyTo??null;
-    if(!text||text.length>4000||text.includes('\u0000'))return [400,{error:'invalid_message'}];
+    if(!text||text===convoyVoiceMarker||text===convoyMediaMarker||text.length>4000||text.includes('\u0000'))return [400,{error:'invalid_message'}];
     if(replyTo!==null&&(typeof replyTo!=='string'||!uuid.test(replyTo)))return [400,{error:'invalid_group_reply'}];
     if(!await rateLimit(db,'ride-group-message:'+uid,30))return [429,{error:'rate_limited'}];
     const row=await first(db.query(`with authorized as (

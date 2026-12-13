@@ -1,3 +1,7 @@
+import {groupMediaRequest,groupMediaJsonSize} from './groupMedia';
+import {groupVoiceRequest,groupVoiceJsonSize} from './groupVoice';
+import {groupLiveMapRequest} from './groupLiveMap';
+import {groupVideo,groupVideoRoute} from './groupVideo';
 import {issuePairCode,redeemPairCode} from './devicePairing';
 import {commandPortalOrigin,commandUpcoming,commandLink,issueCommandLink,linkedUpcoming,unlinkCommand} from './commandLink';
 import {directInbox,recentRiders} from './inbox';
@@ -169,6 +173,23 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         return send(await turn());
       }
 
+      const videoRoute=path.match(groupVideoRoute);
+      if(videoRoute){
+        const [status,payload]=await groupVideo(db,uid,videoRoute[1],videoRoute[2]||'',method,()=>readBody(req,80000),body=>{
+          if(body.kind==='offer'||body.kind==='answer')return {description:sdp(body.description,body.kind)};
+          if(body.kind==='ice')return {candidate:ice(body.candidate)};
+          return null;
+        });
+        return send(payload,status);
+      }
+      const liveMap=await groupLiveMapRequest(db,uid,path,method,()=>readBody(req,4096));
+      if(liveMap)return send(liveMap[1],liveMap[0]);
+      if(path.startsWith('/v1/ride-groups/')){
+        const media=await groupMediaRequest(db,uid,path,method,()=>readBody(req,groupMediaJsonSize));
+        if(media)return send(media[1],media[0]);
+        const voice=await groupVoiceRequest(db,uid,path,method,()=>readBody(req,groupVoiceJsonSize));
+        if(voice)return send(voice[1],voice[0]);
+      }
       if(path.startsWith('/v1/ride-groups')){
         const result=await groupRequest(db,uid,path,method,()=>readBody(req,16384));
         return result?send(result[1],result[0]):send({error:'not_found'},404);

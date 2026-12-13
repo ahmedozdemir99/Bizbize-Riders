@@ -1,3 +1,7 @@
+import {PilotConvoyMedia,PilotConvoyMediaPlayback,convoyMediaMarker,convoyMediaLabel} from './PilotConvoyMedia';
+import {PilotConvoyMap} from './PilotConvoyMap';
+import {PilotConvoyVoice,PilotConvoyVoicePlayback,convoyVoiceMarker,convoyVoiceLabel} from './PilotConvoyVoice';
+import {PilotConvoyVideo} from './PilotConvoyVideo';
 import {PilotRidButton} from './RidFrog';
 import {PilotSwipeQuote} from './PilotSwipeQuote';
 import {PilotGroupVoice,type RoadAlertId} from './PilotGroupVoice';
@@ -18,6 +22,8 @@ type Invite={id:string;name:string;ownerName:string};
 type GroupQuote={id:string;senderId:string|null;senderName:string|null;text:string};
 type Message=GroupQuote&{createdAt:string;replyTo?:GroupQuote|null};
 function quoteText(text:string){
+  if(text===convoyMediaMarker)return convoyMediaLabel;
+  if(text===convoyVoiceMarker)return convoyVoiceLabel;
   const gif=parseMotoGif(text);
   return gif?motoGifLabel(gif):text.slice(0,160);
 }
@@ -67,7 +73,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
   const [replyDraft,setReplyDraft]=useState<GroupQuote|null>(null);
   const [gifDraft,setGifDraft]=useState<MotoGifId|null>(null);
   const [toolsMessage,setToolsMessage]=useState('');
-  const [mapRequest,setMapRequest]=useState(0);
+  const [mapOpen,setMapOpen]=useState(false);
   const activeId=selected?.id||'';
   const group=groups.find(item=>item.id===activeId)||selected;
   const pendingGroups=groups.filter(item=>chosen.includes(item.id));
@@ -119,7 +125,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
 
   const open=(item:Group|null)=>{
     activeRef.current=item?.id||'';
-    setDeleteArchived(null);setMapRequest(0);
+    setDeleteArchived(null);setMapOpen(false);
     setSelected(item);setMessages([]);setMessagesLoaded(false);setNotice('');setDraft('');setReplyDraft(null);setGifDraft(null);setToolsMessage('');setRider('');setManage(false);setConfirmation(null);setMembers(null);setRename(item?.name||'');
   };
   function prepareDraft(text:string){
@@ -137,7 +143,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
   }
   useImperativeHandle(ridHandle,()=>({
     pending:()=>busyRef.current||!!draft.trim()||!!gifDraft||!!replyDraft,
-    openMap:()=>{if(!group||busyRef.current)return false;setMapRequest(n=>n+1);return true;},
+    openMap:()=>{if(!group||busyRef.current)return false;setMapOpen(true);return true;},
     addAlert:prepareRoadAlert,addDraft:prepareDraft,
   }));
   async function act(work:()=>Promise<void>,error:string){
@@ -287,6 +293,12 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
       await syncAfterChange();
     },'Kortej açılamadı. En fazla 20 aktif kortej oluşturulabilir.');
   }
+  function appendMedia(groupId:string,message:Message,replyId:string|null){
+    if(activeRef.current!==groupId)return;
+    mutationRef.current++;
+    setMessages(previous=>previous.some(m=>m.id===message.id)?previous:[...previous,message]);
+    if(replyId)setReplyDraft(previous=>previous?.id===replyId?null:previous);
+  }
   return <dialog ref={dialog} onCancel={onClose} aria-labelledby="pilot-groups-title"
     className="fixed inset-0 m-auto max-h-[87dvh] w-[min(94vw,38rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/75">
     <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[#303c53] bg-[#101827] p-3">
@@ -299,7 +311,9 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
     <div className="space-y-3 p-3">
       {notice&&<p className="rounded-lg border border-[#566987] bg-[#17243a] p-2 text-sm text-[#edf3ff]" role="status">{notice}</p>}
       {group?<div key={'group:'+group.id} className="space-y-3">
-        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session} mapRequest={mapRequest}/>
+        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session}/>
+        <button type="button" onClick={()=>setMapOpen(true)} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[#72a4b2] bg-[#1b3d4b] px-3 text-sm font-semibold"><Route size={18}/> Canlı kortej haritası</button>
+        {mapOpen&&<PilotConvoyMap session={session} groupId={group.id} groupName={group.name} onClose={()=>setMapOpen(false)}/>}
         <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
         {manage&&<section aria-label="Kortej üyeleri ve yönetimi" className="space-y-3 rounded-xl border border-[#303c53] p-3">
           {group.owner&&<form onSubmit={renameGroup} className="flex flex-wrap items-end gap-2">
@@ -350,7 +364,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
                 <p className="truncate font-semibold text-[#c0e8ff]">{sender(message.replyTo)}</p>
                 <p className="line-clamp-2 break-words text-[#d3deef]">{quoteText(message.replyTo.text)}</p>
               </blockquote>}
-              {gif?<PilotMotoGif id={gif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+              {message.text===convoyMediaMarker?<PilotConvoyMediaPlayback groupId={group.id} messageId={message.id} session={session}/>:message.text===convoyVoiceMarker?<PilotConvoyVoicePlayback groupId={group.id} messageId={message.id} session={session}/>:gif?<PilotMotoGif id={gif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
               {Number.isFinite(Date.parse(message.createdAt))&&<time dateTime={message.createdAt} className="text-[11px] text-[#c5d2e6]">{clock.format(new Date(message.createdAt))}</time>}
             </PilotSwipeQuote>;
           })}<div ref={bottom}/>
@@ -376,7 +390,8 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
             </button>)}
           </div>
         </details>
-        {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Vınvın · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>}
+        <PilotConvoyVideo key={group.id} groupId={group.id} groupName={group.name} session={session} disabled={busy}/>
+        {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Vınvın · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapOpen(true)} onAlert={prepareRoadAlert}/>}
         {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>
             <p className="truncate text-xs text-[#d3deef]">{quoteText(replyDraft.text)}</p></div>
@@ -400,6 +415,12 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
             groupMessageField.current?.focus();
           }}/></div>
         </details>
+        <div className="flex flex-wrap items-start gap-2">
+          <PilotConvoyMedia groupId={group.id} session={session} disabled={busy} replyTo={replyDraft?.id}
+            onSent={(message,replyId)=>appendMedia(group.id,message,replyId)}/>
+          <PilotConvoyVoice groupId={group.id} session={session} disabled={busy} replyTo={replyDraft?.id}
+            onSent={(message,replyId)=>appendMedia(group.id,message,replyId)}/>
+        </div>
         <form onSubmit={send} className="flex items-center gap-2">
           <input ref={groupMessageField} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Korteje mesaj yaz…" aria-label="Kortej mesajı" maxLength={4000} className="biker-input min-w-0 flex-1 rounded-lg p-2 text-base"/>
           <button type="submit" disabled={busy||(!draft.trim()&&!gifDraft)} aria-label={gifDraft?'Kortej GIF’ini gönder':'Kortej mesajını gönder'} className="rounded-lg bg-[#a52e57] p-3 disabled:opacity-50"><Send size={18}/></button>

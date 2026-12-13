@@ -9,7 +9,7 @@ const call = prepareCallAudio(
   10,
 );
 await call.ready;
-assert.deepEqual(outcome, []);
+assert.equal(outcome.length, 0);
 call.stop();
 call.stop();
 unlock();
