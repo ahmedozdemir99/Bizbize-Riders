@@ -30,7 +30,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
 import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
 import {createPilotTurnLookup} from './services/pilotTurn';
-import { isRidersAndroid, ridersAndroid, type AndroidIntent } from './services/androidPush';
+import { isRidersAndroid, isRidersAndroidBuild, ridersAndroid, type AndroidIntent } from './services/androidPush';
 
 const stamp = new Intl.DateTimeFormat('tr-TR', { hour:'2-digit', minute:'2-digit' });
 type Connected = { pc: RTCPeerConnection; local: MediaStream; candidates: RTCIceCandidateInit[]; signalIds: Set<string>; call: Call | null; connectedAt?: number; };
@@ -201,7 +201,7 @@ export default function Pilot() {
 
   async function linkAndroid(event:FormEvent) {
     event.preventDefault();
-    if(busyRef.current||!isRidersAndroid())return;
+    if(busyRef.current||!isRidersAndroidBuild())return;
     setNotice('');busyRef.current=true;setBusy('pair');
     try{
       const result=await api<Session>('/device-pair/redeem',null,'POST',{code:pairCode.trim()});
@@ -337,10 +337,10 @@ export default function Pilot() {
     finally{busyRef.current=false;setBusy('');}
   }
 
-  async function callPeer(kind:Call['kind'],invite?:Call) {
+  async function callPeer(kind:Call['kind'],invite?:Call,explicitTarget?:string) {
     if(!session || rtc.current || busyRef.current)return;
-    const target=invite?otherRider(invite,session.user.id):peerId;
-    if(!target)return;
+    const target=invite?otherRider(invite,session.user.id):(explicitTarget??peerId);
+    if(!target||target===session.user.id)return;
     let live:Connected|undefined;
     let pendingMedia:MediaStream|undefined;
     busyRef.current=true;setBusy('call');setConnecting(true);setNotice('');setCallStatus('Bağlanıyor…');
@@ -391,7 +391,11 @@ export default function Pilot() {
     }catch(error){
       if(live?.call)void api(callPath(live.call.id),session,'PATCH',{status:invite?'rejected':'ended'}).catch(()=>{});
       if(!live)pendingMedia?.getTracks().forEach(track=>track.stop());
-      clearRtc(live);catchOp(error,'Arama başlatılamadı. Mikrofon iznini ve bağlantıyı kontrol et.');
+      clearRtc(live);
+      if(error instanceof DOMException&&error.name==='NotAllowedError')setNotice(kind==='video'?'Görüntülü arama için mikrofon ve kamera iznini kontrol et.':'Sesli arama için Riders’ın mikrofon iznini kontrol et.');
+      else if(error instanceof DOMException&&error.name==='NotReadableError')setNotice('Mikrofon veya kamera başka bir uygulamada kullanılıyor olabilir. Kapatıp tekrar dene.');
+      else if(error instanceof DOMException&&error.name==='NotFoundError')setNotice('Bu cihazda erişilebilir bir mikrofon veya kamera bulunamadı.');
+      else catchOp(error,'Arama başlatılamadı. İnternet bağlantını kontrol edip tekrar dene.');
     }finally{busyRef.current=false;setBusy('');setConnecting(false);}
   }
 
@@ -542,6 +546,13 @@ export default function Pilot() {
     setPeers(items=>items.some(item=>item.id===entry.id)?items:[...items,{id:entry.id,name:entry.name}]);
     select(entry.id);
   }
+  function redialFromHistory(entry:Rider,kind:Call['kind']){
+    if(!session||entry.id===session.user.id||busyRef.current||rtc.current||incoming)return;
+    setHistoryOpen(false);
+    openRider(entry);
+    // The row supplies the target; React hasn't applied the selected-chat state yet.
+    void callPeer(kind,undefined,entry.id);
+  }
   const ringingCall=incoming&&!active&&!connecting?incoming:null;
   const showPanel=connecting||active;
   const showingCall=active??incoming;
@@ -628,9 +639,9 @@ export default function Pilot() {
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker userId={session.user.id} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)} onRid={openRid} ridHandle={ridGroup}/>}
-      {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid}/>}
+      {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid} onRedial={redialFromHistory} redialDisabled={!!busy||!!showPanel||!!ringingCall}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8e4165] bg-[#101827] p-3 text-sm text-[#edf3ff]" role="status">{notice}</p>}
-      {!session?(pairMode&&isRidersAndroid()?<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={linkAndroid}>
+      {!session?(pairMode&&isRidersAndroidBuild()?<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={linkAndroid}>
         <h2 className="text-2xl">Mevcut hesabımı bağla</h2>
         <p className="text-sm text-[#c5d2e6]">Web’de açık Riders hesabında Ayarlar → Bu hesabı Android’e bağla bölümünden kod oluştur.</p>
         <label className="block text-sm">Eşleştirme kodu<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required minLength={32} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} value={pairCode} onChange={e=>setPairCode(e.target.value)}/></label>
@@ -645,7 +656,10 @@ export default function Pilot() {
         <label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);setLinkLoaded(false);}}/></label>
         {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#566987] p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
         <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
-        {isRidersAndroid()&&<button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(true);setNotice('');}}>Mevcut hesabımı bağla</button>}
+        {isRidersAndroidBuild()&&<>
+          <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#a98bc0] bg-[#223453] font-semibold" onClick={()=>{setPairMode(true);setNotice('');}}>Mevcut hesabımı bağla</button>
+          <p className="text-center text-xs text-[#c5d2e6]">BizBize Riders Android {import.meta.env.VITE_RIDERS_ANDROID_VERSION||''}</p>
+        </>}
       </form>):<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
         {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>openRid()}/>}

@@ -15,7 +15,10 @@ const labels:Record<Entry['status'],string>={
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'});
 const historyPath='/call-history';
 
-export function PilotCallHistory({session,onClose,onRid}:{session:Session;onClose:()=>void;onRid?:(target:HTMLButtonElement)=>void}) {
+export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=false}:{
+ session:Session;onClose:()=>void;onRid?:(target:HTMLButtonElement)=>void;
+ onRedial:(target:{id:string;name:string},kind:Entry['kind'])=>void;redialDisabled?:boolean;
+}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const lifecycle=useRef(0);
   const mutation=useRef(false);
@@ -110,10 +113,15 @@ export function PilotCallHistory({session,onClose,onRid}:{session:Session;onClos
           const Icon=call.kind==='video'?Video:Phone;
           const when=Number.isFinite(Date.parse(call.createdAt))?date.format(new Date(call.createdAt)):'';
           return <li key={call.id} className="flex items-center gap-2 py-3 sm:gap-3">
-            <Icon size={18} aria-hidden="true" className="shrink-0 text-[#a5d4ff]"/>
-            <div className="min-w-0 flex-1"><p className="break-words font-medium">{call.peerName}</p>
-            <p className="text-xs text-[#c5d2e6]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</p>
-            {when&&<time dateTime={call.createdAt} className="text-xs text-[#c5d2e6]">{when}</time>}</div>
+            <button type="button" disabled={redialDisabled||!!selection||working}
+              aria-label={call.peerName+' kişisini '+(call.kind==='video'?'görüntülü':'sesli')+' geri ara'}
+              onClick={()=>onRedial({id:call.peerId,name:call.peerName},call.kind)}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left hover:bg-white/10 focus-visible:outline-2 disabled:opacity-50 sm:gap-3">
+              <span className="min-w-0 flex-1"><span className="block break-words font-medium">{call.peerName}</span>
+              <span className="block text-xs text-[#c5d2e6]">{call.direction==='incoming'?'Gelen':'Giden'} · {call.kind==='video'?'Görüntülü':'Sesli'} · {labels[call.status]}</span>
+              {when&&<time dateTime={call.createdAt} className="text-xs text-[#c5d2e6]">{when}</time>}</span>
+              <Icon size={18} aria-hidden="true" className="shrink-0 text-[#a5d4ff]"/>
+            </button>
             <button type="button" disabled={!!selection||working} aria-label={call.peerName+' aramasını kaldır'+(when?', '+when:'')}
               onClick={()=>ask({kind:'single',call})}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#566987] text-red-200 disabled:opacity-50">

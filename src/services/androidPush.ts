@@ -17,4 +17,5 @@ interface RidersAndroidPlugin {
   addListener(event: 'resumed', listener: () => void): Promise<PluginListenerHandle>;
 }
 export const isRidersAndroid = () => Capacitor.getPlatform() === 'android' && Capacitor.isNativePlatform();
+export const isRidersAndroidBuild = () => import.meta.env.MODE === 'android' || isRidersAndroid();
 export const ridersAndroid = registerPlugin<RidersAndroidPlugin>('RidersAndroid');
