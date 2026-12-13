@@ -1,3 +1,4 @@
+import contactMigration from '../migrations/019_private_contacts.sql';
 import profileMigration from '../migrations/018_rider_profiles.sql';
 import groupMediaMigration from '../migrations/017_group_private_media.sql';
 import groupVoiceMigration from '../migrations/016_group_voice_messages.sql';
@@ -78,6 +79,7 @@ const migrations=[
   {sql:groupVoiceMigration,check:"to_regclass('riders.ride_group_voice_messages') is not null"},
   {sql:groupMediaMigration,check:"to_regclass('riders.ride_group_media_parts') is not null"},
   {sql:groupVideoMigration,check:"to_regclass('riders.ride_video_signals') is not null"},
+  {sql:contactMigration,check:"to_regprocedure('riders.can_contact(uuid,uuid)') is not null"},
 ];
 let webSchemaReady=false;
 async function initializeWebSchema(env:Env){
@@ -102,7 +104,11 @@ export default {
         await initializeWebSchema(env);
         return Response.json({ok:true,riderProfiles:true},{headers:{'cache-control':'no-store'}});
       }
-      if(url.pathname.startsWith('/v1/profile')||url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
+      if(request.method==='GET'&&url.pathname==='/v1/health'&&url.searchParams.get('feature')==='private-contacts'){
+        await initializeWebSchema(env);
+        return Response.json({ok:true,privateContacts:true},{headers:{'cache-control':'no-store'}});
+      }
+      if(request.headers.has('authorization')||url.pathname.startsWith('/v1/profile')||url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
     }
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}
@@ -117,6 +123,7 @@ export default {
       await db.query("delete from riders.ride_group_live_locations where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.live_location where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.command_upcoming_links where expires_at<=now()").catch(()=>{});
+      await db.query("delete from riders.contact_links where expires_at<=now()").catch(()=>{});
       await db.query("delete from riders.device_pairing where expires_at<=now()").catch(()=>{});
     })().catch(()=>{}));
   }

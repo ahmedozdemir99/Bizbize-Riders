@@ -44,7 +44,7 @@ export function PilotContactDirectory({session,peers,onSelect}:{session:Session;
     </div>}
     {showHidden&&!!filtered.length&&<button type="button" className="mb-2 min-h-11 rounded-lg border border-[#566987] px-2.5 text-xs" onClick={()=>restore(filtered.map(r=>r.id))}>Görünenleri geri getir</button>}
     {notice&&<p role="status" className="text-sm text-[#ffc0d3]">{notice}</p>}
-    {!filtered.length?<p className="text-sm text-[#c5d2e6]">{!peers.length?'Henüz başka sürücü yok. Diğer telefon davetle katılınca burada görünür.':'Eşleşen sürücü yok.'}</p>:
+    {!filtered.length?<p className="text-sm text-[#c5d2e6]">{!peers.length?'Henüz kişi eklemedin. Kişi bağlantısıyla arkadaşını ekle.':'Eşleşen sürücü yok.'}</p>:
       <ul aria-label={showHidden?'Gizlenen kişiler':'Sürücüler'} className="space-y-2">
        {filtered.map(rider=><li key={rider.id} className="flex min-w-0 items-center gap-2">
         {manage&&<input type="checkbox" className="h-5 w-5 shrink-0 accent-[#ff9bbd]" checked={selected.includes(rider.id)} onChange={()=>toggle(rider.id)} aria-label={rider.name+' seç'}/>}

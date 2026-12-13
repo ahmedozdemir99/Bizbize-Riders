@@ -1,3 +1,4 @@
+import {canContact} from './contacts';
 import {convoyMediaMarker} from '../../shared/convoyMedia';
 import {convoyVoiceMarker} from '../../shared/convoyVoice';
 import {meetupRequest} from './meetups';
@@ -131,6 +132,7 @@ export async function groupRequest(db:Database,uid:string,path:string,method:str
     const body=await read();const target=typeof body.peerId==='string'?body.peerId:'';
     if(!uuid.test(target)||target===uid)return [400,{error:'invalid_peer'}];
     if(!await rateLimit(db,'ride-group-invite:'+uid,12))return [429,{error:'rate_limited'}];
+    if(!await canContact(db,uid,target.toLowerCase()))return [404,{error:'group_invite_unavailable'}];
     const row=await first(db.query('select riders.invite_ride_group($1,$2,$3) as ok',[groupId,uid,target]));
     return row?.ok?[201,{ok:true}]:[404,{error:'group_invite_unavailable'}];
   }

@@ -1,3 +1,4 @@
+import {canContact,useContactLink} from './contacts';
 import {vinvinRequestBytes} from '../../shared/vinvinContext';
 import {profileInput,readProfile,writeProfile} from './profiles';
 import {groupMediaRequest,groupMediaJsonSize} from './groupMedia';
@@ -103,12 +104,6 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         const scoped=(value:string)=>hash(settings.inviteSigningKey+'|android-signup|'+value);
         if(!await dbCalls.rateLimit(db,'android-signup:ip:'+await scoped(ip),2,'hour'))
           return send({error:'signup_rate_limited'},429);
-        const canonical=name.toLocaleLowerCase('tr');
-        if(!await dbCalls.rateLimit(db,'android-signup:name:'+await scoped(canonical),1,'hour'))
-          return send({error:'signup_name_unavailable'},409);
-        const names=await db.query('select name from riders.users where smoke_group is null limit 200');
-        if(names.some(row=>String(row.name).normalize('NFC').trim().replace(/ +/g,' ').toLocaleLowerCase('tr')===canonical))
-          return send({error:'signup_name_unavailable'},409);
         if(!await dbCalls.rateLimit(db,'android-signup:global',8,'hour'))
           return send({error:'signup_rate_limited'},429);
         const token=hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -150,6 +145,19 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
+      if(path==='/v1/contacts/link'&&method==='POST'){
+        if(!await dbCalls.rateLimit(db,'contact-link:'+uid,6,'hour'))return send({error:'rate_limited'},429);
+        const code=hex(crypto.getRandomValues(new Uint8Array(16)));
+        await db.query('insert into riders.contact_links(digest,owner_id) values($1,$2)',[await hash('contact-v1:'+code),uid]);
+        return send({code},201);
+      }
+      if(path==='/v1/contacts/add'&&method==='POST'){
+        const body=await readBody(req,512);
+        if(typeof body.code!=='string'||!/^[a-f0-9]{32}$/.test(body.code))return send({error:'invalid_contact_link'},400);
+        if(!await dbCalls.rateLimit(db,'contact-add:'+uid,12))return send({error:'rate_limited'},429);
+        const peer=await useContactLink(db,uid,await hash('contact-v1:'+body.code));
+        return peer?send({peer},201):send({error:'contact_link_unavailable'},404);
+      }
       if(path==='/v1/profile'||path.startsWith('/v1/profile/')){
         if(method==='PATCH'&&path==='/v1/profile'){
           const input=profileInput(await readBody(req,18000));
@@ -297,7 +305,9 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
           if(!text||text.length>4000||text.includes('\x00'))return send({error:'invalid_message'},400);
           const replyTo=body.replyTo??null;
           if(replyTo!==null&&(typeof replyTo!=='string'||!uuid.test(replyTo)))return send({error:'invalid_reply'},400);
-          const message=await dbCalls.message(db,uid,peerId(body.peerId,uid),text,replyTo);
+          const peer=peerId(body.peerId,uid);
+          if(!await canContact(db,uid,peer))return send({error:'peer_not_found'},404);
+          const message=await dbCalls.message(db,uid,peer,text,replyTo);
           if(!message)return send({error:replyTo?'reply_unavailable':'peer_not_found'},404);
           wake();return send({message},201);
         }
@@ -319,7 +329,9 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
           if(!await dbCalls.rateLimit(db,'call:'+uid,8))return send({error:'rate_limited'},429);
           const body=await readBody(req);
           if(!['audio','video'].includes(body.kind))return send({error:'invalid_call_kind'},400);
-          const call=await dbCalls.createCall(db,uid,peerId(body.peerId,uid),body.kind,sdp(body.offer,'offer'));
+          const peer=peerId(body.peerId,uid);
+          if(!await canContact(db,uid,peer))return send({error:'peer_unavailable'},409);
+          const call=await dbCalls.createCall(db,uid,peer,body.kind,sdp(body.offer,'offer'));
           if(!call)return send({error:'peer_unavailable'},409);
           wake();return send({call},201);
         }

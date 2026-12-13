@@ -57,7 +57,7 @@ export async function rateLimit(db:Database,key:string,limit:number,window: "min
 export async function peers(db:Database,uid:string) {
   return db.query(`select peer.id,peer.name from riders.users peer join riders.users caller
     on caller.smoke_group is not distinct from peer.smoke_group where caller.id=$1 and peer.id<>$1
-    and (peer.purge_after is null or peer.purge_after>now()) order by lower(peer.name),peer.id limit 199`,[uid]);
+    and riders.can_contact(caller.id,peer.id) order by lower(peer.name),peer.id limit 199`,[uid]);
 }
 export async function messages(db:Database,uid:string,peer:string) {
   const rows=await db.query(`with recent as (
@@ -98,7 +98,7 @@ export async function clearDirectChat(db:Database,uid:string,peer:string){
  return first(db.query(`insert into riders.direct_chat_clears(user_id,peer_id,cleared_at)
    select caller.id,p.id,statement_timestamp() from riders.users caller
    join riders.users p on p.smoke_group is not distinct from caller.smoke_group
-   where caller.id=$1 and p.id=$2 and caller.id<>p.id and (p.purge_after is null or p.purge_after>now())
+   where caller.id=$1 and p.id=$2 and caller.id<>p.id and riders.can_contact(caller.id,p.id)
    on conflict(user_id,peer_id) do update set cleared_at=greatest(riders.direct_chat_clears.cleared_at,excluded.cleared_at)
    returning user_id`,[uid,peer]));
 }

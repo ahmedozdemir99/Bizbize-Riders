@@ -22,7 +22,7 @@ const mediaMigration=await readFile(new URL('../migrations/004_direct_attachment
 await storage.exec(mediaMigration);await storage.exec(mediaMigration);
 const directExtras=await readFile(new URL('../migrations/006_direct_chat_extras.sql',import.meta.url),'utf8');
 await storage.exec(directExtras);await storage.exec(directExtras);
-for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql','011_direct_message_hide.sql','012_group_message_tools.sql']){
+for(const file of ['007_personal_call_history.sql','008_live_location.sql','009_direct_chat_clear.sql','010_command_upcoming.sql','011_direct_message_hide.sql','012_group_message_tools.sql','019_private_contacts.sql']){
  const migration=await readFile(new URL('../migrations/'+file,import.meta.url),'utf8');
  await storage.exec(migration);await storage.exec(migration);
 }
@@ -65,6 +65,10 @@ for (const name of ['Aylin','Baran','Cem']) {
 }
 assert.equal((await call('/session','POST',{name:'Second device',accessCode:usedInvite})).status,409);
 const [a,b,c]=people;const aId=a.user.id,bId=b.user.id,cId=c.user.id;
+// Fixture participants have already chosen to connect.
+for(const [left,right] of [[aId,bId],[aId,cId],[bId,cId]])
+  await db.query('insert into riders.contact_pairs values(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))',[left,right]);
+
 const hashes=await db.query('select token_hash from riders.sessions');
 assert.equal(hashes.length,3);assert(!hashes.some(x=>people.some(p=>x.token_hash===p.token)));
 assert.equal((await call('/session','GET',undefined,a.token)).value.user.id,aId);
@@ -310,6 +314,7 @@ await drain();
 await db.query("delete from riders.rate_limits where rate_key like 'signup:%'"); // Isolated suite already exercised signup.
 const d=(await call('/session','POST',{name:'Derya',accessCode:await issued()})).value;
 assert(d.token);
+await db.query('insert into riders.contact_pairs values(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))',[aId,d.user.id]);
 assert.equal((await call('/ride-groups')).status,401);
 assert.equal((await call('/ride-groups','POST',{name:' '},a.token)).status,400);
 const createdGroup=await call('/ride-groups','POST',{name:'Özel Kortej',ownerId:cId},a.token);

@@ -1,3 +1,4 @@
+import {canContact} from './contacts';
 import {first,rateLimit,directMessageVisible,type Database,type Row} from './db';
 export const attachmentSize=4*1024*1024;
 export const attachmentJsonSize=Math.ceil(attachmentSize/3)*4+8192;
@@ -29,6 +30,7 @@ export async function postAttachment(db:Database,uid:string,body:Row) {
   const file=inspectAttachment(body);
   if(!file||file.peer===uid)return [400,{error:'invalid_attachment'}] as const;
   if(!await rateLimit(db,'direct-attachment:'+uid,6))return [429,{error:'rate_limited'}] as const;
+  if(!await canContact(db,uid,file.peer))return [409,{error:'attachment_unavailable'}] as const;
   const row=await first(db.query(`select id,sender_id as "senderId",recipient_id as "recipientId",body as text,
     to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
     from riders.attach_direct_message($1,$2,$3,$4,$5,$6)`,[crypto.randomUUID(),uid,file.peer,file.label,file.mime,file.raw]));

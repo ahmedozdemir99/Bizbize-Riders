@@ -20,7 +20,7 @@ export async function readProfile(db:Database,userId:string,targetId:string){
  const [profile]=await db.query(`select target.id,target.name,coalesce(p.status,'') as status,p.avatar
    from riders.users viewer join riders.users target on target.smoke_group is not distinct from viewer.smoke_group
    left join riders.rider_profiles p on p.user_id=target.id
-   where viewer.id=$1 and target.id=$2 and (target.purge_after is null or target.purge_after>now())`,[userId,targetId]);
+   where viewer.id=$1 and target.id=$2 and riders.can_contact(viewer.id,target.id)`,[userId,targetId]);
  return profile;
 }
 export async function writeProfile(db:Database,userId:string,value:NonNullable<ReturnType<typeof profileInput>>){

@@ -211,6 +211,12 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     window.addEventListener('hashchange',getInvite);
     return()=>window.removeEventListener('hashchange',getInvite);
   },[session]);
+  useEffect(()=>{
+    if(lockedCallOnly||!session)return;
+    const detect=()=>{if(/^#kisi=[a-f0-9]{32}$/.test(window.location.hash))setPickerOpen(true);};
+    detect();window.addEventListener('hashchange',detect);
+    return()=>window.removeEventListener('hashchange',detect);
+  },[session,lockedCallOnly]);
   useEffect(()=>{ if(localMedia.current)localMedia.current.srcObject=media.local??null; },[media.local]);
   useEffect(()=>{ if(remoteMedia.current){remoteMedia.current.srcObject=media.remote??null; void remoteMedia.current.play().catch(()=>{});} },[media.remote,media.local]);
   useEffect(()=>{
@@ -784,7 +790,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&profileOpen&&!incoming&&!showPanel&&<PilotDriverProfile session={session} onClose={()=>setProfileOpen(false)}/>}
-      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker session={session} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid}/>}
+      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker session={session} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid} onAdded={openRider}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)} onRid={openRid} ridHandle={ridGroup}/>}
       {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid} onRedial={redialFromHistory} redialDisabled={!!busy||!!showPanel||!!ringingCall}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8e4165] bg-[#101827] p-3 text-sm text-[#edf3ff]" role="status">{notice}</p>}

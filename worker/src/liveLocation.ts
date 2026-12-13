@@ -21,7 +21,7 @@ export async function liveLocationRequest(db:Database,uid:string,path:string,met
     if(!await rateLimit(db,'live-location-start:'+uid,5))return [429,{error:'rate_limited'}];
     const result=await first(db.query(`insert into riders.live_location(id,sender_id,recipient_id,latitude,longitude,expires_at)
       select $1,$2,$3,$4,$5,now()+make_interval(mins=>$6::int) where exists(select 1 from riders.users a join riders.users b on a.smoke_group is not distinct from b.smoke_group
-      where a.id=$2 and b.id=$3 and (b.purge_after is null or b.purge_after>now()))
+      where a.id=$2 and b.id=$3 and riders.can_contact(a.id,b.id))
       on conflict(sender_id,recipient_id) do update set id=excluded.id,latitude=excluded.latitude,longitude=excluded.longitude,updated_at=now(),expires_at=excluded.expires_at
       returning ${columns}`,[crypto.randomUUID(),uid,peer,data.latitude,data.longitude,duration]));
     return result?[201,{location:result}]:[404,{error:'location_unavailable'}];
