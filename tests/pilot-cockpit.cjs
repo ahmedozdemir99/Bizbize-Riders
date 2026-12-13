@@ -28,6 +28,11 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert.equal(await cockpit.getByRole('heading',{name:'Sürüş araçları'}).count(),0);
 
   const garage=p.getByRole('region',{name:'Riders garajı'});
+  const mascot=garage.getByRole('button',{name:'Vınvın sürüş asistanı'}).locator('[data-vinvin-mascot="motor"]');
+  await mascot.waitFor();
+  await p.waitForFunction(()=>document.querySelector('[data-vinvin-mascot="motor"]')?.naturalWidth===320);
+  assert((await mascot.boundingBox())?.width>=39);
+
   const hero=await garage.boundingBox();
   assert(hero&&hero.height>=250&&hero.height>left.height*2,'garage is the primary card');
   const actionBounds=await Promise.all(['Kortejler','Yeni sohbet'].map(name=>garage.getByRole('button',{name,exact:true}).boundingBox()));
@@ -65,6 +70,8 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   await cockpit.getByRole('heading',{name:'Sürüş araçları'}).waitFor();
   const cockpitVin=cockpit.getByRole('button',{name:'Vınvın sürüş asistanı',exact:true});
   assert.equal(await cockpitVin.locator('[data-vinvin-mic]').count(),1);
+  assert.equal(await cockpitVin.locator('[data-vinvin-mascot="motor"]').getAttribute('src'),'/vinvin-moto-v1.webp');
+
   assert.equal(await p.getByRole('button',{name:'Vınvın sürüş asistanı',exact:true}).count(),1);
   const script=cockpit.getByRole('region',{name:'Nazar ayeti ve yolculuk duası'});
   await script.waitFor();
