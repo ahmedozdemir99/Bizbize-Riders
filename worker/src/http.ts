@@ -1,3 +1,4 @@
+import {issuePairCode,redeemPairCode} from './devicePairing';
 import {commandPortalOrigin,commandUpcoming,commandLink,issueCommandLink,linkedUpcoming,unlinkCommand} from './commandLink';
 import {directInbox,recentRiders} from './inbox';
 import {isDirectReaction} from '../../shared/directReactions';
@@ -94,6 +95,17 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         const user=await dbCalls.register(db,name,await hash(token),invite);
         return user ? send({token,user},201) : send({error:'invite_used_or_unavailable'},409);
       }
+      if(path==='/v1/device-pair/redeem'&&method==='POST'){
+        if(origin!==nativeOrigin)return send({error:'android_app_required'},403);
+        const body=await readBody(req,256);
+        const code=typeof body.code==='string'?body.code.toLowerCase().replace(/[\s-]/g,''):'';
+        if(!/^[0-9a-f]{32}$/.test(code))return send({error:'invalid_pair_code'},400);
+        const ip=req.headers.get('CF-Connecting-IP')||'local';
+        if(!await dbCalls.rateLimit(db,'device-pair-redeem:'+await hash(settings.inviteSigningKey+'|'+ip),8))return send({error:'rate_limited'},429);
+        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+        const linkedUser=await redeemPairCode(db,await hash('riders-pair-v1:'+code),await hash(token));
+        return linkedUser?send({token,user:linkedUser},201):send({error:'pair_code_expired_or_used'},401);
+      }
       if(!path.startsWith('/v1/'))return send({error:'not_found'},404);
       const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
       const tokenHash=tokenFormat.test(bearer)?await hash(bearer):null;
@@ -106,6 +118,14 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
+      if(path==='/v1/device-pair'&&method==='POST'){
+        if(!tokenHash||!origin||origin===nativeOrigin||!allow.has(origin))return send({error:'web_session_required'},403);
+        if(!await dbCalls.rateLimit(db,'device-pair-issue:'+uid,3))return send({error:'rate_limited'},429);
+        const code=hex(crypto.getRandomValues(new Uint8Array(16)));
+        const issued=await issuePairCode(db,uid,tokenHash,await hash('riders-pair-v1:'+code));
+        return issued?send({code,expiresAt:issued.expiresAt},201):send({error:'authentication_required'},401);
+      }
+
       if(path==='/v1/rid/news'&&method==='GET'){
         const section=url.searchParams.get('section')??'gundem';
         if(!isRidNewsSection(section))return send({error:'invalid_rid_news_section'},400);

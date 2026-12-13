@@ -1,3 +1,4 @@
+import {PilotPairAndroid} from './components/PilotPairAndroid';
 import {PilotRidButton} from './components/RidFrog';
 import {ridContactMatches,ridVoiceExamples,type RidCommand,type RidCommandResult} from './services/ridAppCommands';
 import {PilotSwipeQuote} from './components/PilotSwipeQuote';
@@ -114,6 +115,8 @@ export default function Pilot() {
   const [livePeer,setLivePeer]=useState<{peerId:string;rows:LiveRow[]}|null>(null);
   const [userName,setUserName] = useState('');
   const [accessCode,setAccessCode] = useState('');
+  const [pairMode,setPairMode]=useState(false);
+  const [pairCode,setPairCode]=useState('');
   const [linkLoaded,setLinkLoaded] = useState(false);
   const [busy,setBusy] = useState('');
   const [notice,setNotice] = useState('');
@@ -194,6 +197,21 @@ export default function Pilot() {
       else setNotice(errorLabel(error,'Giriş yapılamadı. İnternet bağlantını kontrol et.'));
     }
     finally{busyRef.current=false;setBusy('');}
+  }
+
+  async function linkAndroid(event:FormEvent) {
+    event.preventDefault();
+    if(busyRef.current||!isRidersAndroid())return;
+    setNotice('');busyRef.current=true;setBusy('pair');
+    try{
+      const result=await api<Session>('/device-pair/redeem',null,'POST',{code:pairCode.trim()});
+      if(typeof result.token!=='string'||typeof result.user?.id!=='string')throw Error('Invalid pair session');
+      writePilotSession(result);setSession(result);setPairCode('');setPairMode(false);
+    }catch(error){
+      if(error instanceof PilotError&&error.status===429)setNotice('Çok fazla deneme oldu. Biraz sonra tekrar dene.');
+      else if(error instanceof PilotError&&[400,401].includes(error.status))setNotice('Bu kod geçersiz, kullanılmış veya süresi dolmuş. Açık web oturumundan yeni kod al.');
+      else setNotice('Hesap bağlanamadı. İnternet bağlantını kontrol et.');
+    }finally{busyRef.current=false;setBusy('');}
   }
 
   async function copyInvite() {
@@ -612,7 +630,13 @@ export default function Pilot() {
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={peers} onClose={()=>setGroupsOpen(false)} onRid={openRid} ridHandle={ridGroup}/>}
       {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8e4165] bg-[#101827] p-3 text-sm text-[#edf3ff]" role="status">{notice}</p>}
-      {!session?<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
+      {!session?(pairMode&&isRidersAndroid()?<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={linkAndroid}>
+        <h2 className="text-2xl">Mevcut hesabımı bağla</h2>
+        <p className="text-sm text-[#c5d2e6]">Web’de açık Riders hesabında Ayarlar → Bu hesabı Android’e bağla bölümünden kod oluştur.</p>
+        <label className="block text-sm">Eşleştirme kodu<input className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required minLength={32} maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} value={pairCode} onChange={e=>setPairCode(e.target.value)}/></label>
+        <button className="biker-btn min-h-11 w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||!pairCode.trim()}>{busy==='pair'?'Bağlanıyor…':'Hesabı bağla'}</button>
+        <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(false);setPairCode('');setNotice('');}}>Davet ekranına dön</button>
+      </form>:<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
         <h2 className="text-2xl">Sürüşe katıl</h2>
         <p className="text-sm text-[#c5d2e6]">{linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
         {uninstalledIphone&&<p className="rounded-lg border border-[#8e4165] bg-[#391e37]/30 p-3 text-sm text-[#edf3ff]">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
@@ -621,7 +645,8 @@ export default function Pilot() {
         <label className="block text-sm">Davet kodu<input ref={codeField} className="biker-input mt-1 w-full rounded-xl p-3 text-base" type="password" required maxLength={160} autoComplete="off" autoCapitalize="none" spellCheck={false} value={accessCode} onChange={e=>{setAccessCode(e.target.value);setLinkLoaded(false);}}/></label>
         {uninstalledIphone&&accessCode&&<button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#566987] p-3" onClick={()=>void copyInvite()}><Copy size={18}/> Davet kodunu kopyala</button>}
         <button className="biker-btn w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||uninstalledIphone}> {busy==='auth'?'Bağlanıyor…':uninstalledIphone?'Ana ekrandan aç':'Katıl'}</button>
-      </form>:<>
+        {isRidersAndroid()&&<button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(true);setNotice('');}}>Mevcut hesabımı bağla</button>}
+      </form>):<>
         <div className="h-3 shrink-0" aria-hidden="true"/>
         {!peer&&homeView==='garage'&&<PilotGarage name={session.user.name} online={online} disabled={!!showPanel} onGroups={()=>setGroupsOpen(true)} onNewChat={()=>setPickerOpen(true)} recent={recentRiders} onRecent={openRider} ridRef={kaskTrigger} ridOpen={kaskOpen} onRid={()=>openRid()}/>}
         {!peer&&homeView!=='garage'&&<div className="mb-2 flex justify-end"><PilotRidButton onOpen={openRid} disabled={!!showPanel||!!ringingCall} wide/></div>}
@@ -632,6 +657,7 @@ export default function Pilot() {
           <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-[#a52e57] px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
           {isRidersAndroid()&&<button className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
           <div className="mt-3"><PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/></div>
+          {!peer&&!isRidersAndroid()&&<PilotPairAndroid key={session.user.id} session={session}/>}
           {!peer&&<PilotCommandLink key={session.user.id} session={session}/>}
         </section>}
         {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
