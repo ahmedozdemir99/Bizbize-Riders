@@ -76,13 +76,38 @@ public class RidersAndroidPlugin extends Plugin {
         if (!getContext().getSharedPreferences(RidersAlerts.PREFS, 0).edit().putBoolean("enabled", enabled).commit()) {
             call.reject("Bildirim tercihi kaydedilemedi."); return;
         }
-        if (!enabled) getContext().getSystemService(NotificationManager.class).cancelAll();
+        if (!enabled) RidersAlerts.clearRings(getContext());
+        call.resolve();
+    }
+    @PluginMethod public void callerNames(PluginCall call) {
+        JSArray list=call.getArray("riders",new JSArray());
+        JSObject names=new JSObject();
+        for(int i=0;i<Math.min(list.length(),500);i++){
+            org.json.JSONObject rider=list.optJSONObject(i);
+            if(rider==null)continue;
+            String id=rider.optString("id",""), name=rider.optString("name","").trim();
+            if(RidersAlerts.riderId(id)&&!name.isEmpty()&&name.length()<=120)names.put(id,name);
+        }
+        getContext().getSharedPreferences(RidersAlerts.PREFS,0).edit().putString("callerNames",names.toString()).apply();
         call.resolve();
     }
     @PluginMethod public void dismiss(PluginCall call) {
         String id = call.getString("callId");
         if (RidersAlerts.callId(id)) RidersAlerts.close(getContext(), id);
         call.resolve();
+    }
+    private RidersCallAudio callAudio;
+    @PluginMethod public void startCallAudio(PluginCall call){
+        final String key=call.getString("key");
+        if(key==null||key.length()>80){call.reject("Geçersiz ses oturumu.");return;}
+        getActivity().runOnUiThread(()->{
+            if(callAudio==null)callAudio=new RidersCallAudio(getActivity());
+            callAudio.start(key,Boolean.TRUE.equals(call.getBoolean("video",false)));
+            call.resolve();
+        });
+    }
+    @PluginMethod public void stopCallAudio(PluginCall call){
+        getActivity().runOnUiThread(()->{if(callAudio!=null)callAudio.stop(call.getString("key"));call.resolve();});
     }
     private TextToSpeech speech;
     private int speechGeneration;
@@ -134,6 +159,7 @@ public class RidersAndroidPlugin extends Plugin {
         });
     }
     @Override protected void handleOnDestroy() {
+        if(callAudio!=null)callAudio.destroy();
         speechGeneration++;
         if (speech != null) { speech.shutdown(); speech = null; }
     }

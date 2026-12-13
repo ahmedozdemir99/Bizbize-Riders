@@ -1,3 +1,4 @@
+import {beginNativeCallAudio} from './services/nativeCallAudio';
 import {PilotPairAndroid} from './components/PilotPairAndroid';
 import {PilotRidButton} from './components/RidFrog';
 import {ridContactMatches,ridVoiceExamples,type RidCommand,type RidCommandResult} from './services/ridAppCommands';
@@ -147,6 +148,7 @@ export default function Pilot() {
   const seenCall = useRef(new Set<string>());
   const pending = useRef<Intent[]>([]);
   const peer = peers.find(rider => rider.id === peerId);
+  const callAudio=useRef<ReturnType<typeof beginNativeCallAudio>|null>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const remoteMedia = useRef<HTMLVideoElement>(null);
@@ -163,6 +165,7 @@ export default function Pilot() {
     rtc.current = null;
     live?.pc.close();
     live?.local.getTracks().forEach(track=>track.stop());
+    callAudio.current?.stop();callAudio.current=null;
     if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setMuted(false);setCameraOff(false); }
   }
 
@@ -349,6 +352,9 @@ export default function Pilot() {
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('No media');
       // Start optional relay lookup without waiting to prompt for microphone/camera.
       const config=turn.config(session);
+      const route=callAudio.current=beginNativeCallAudio(kind==='video');
+      await route.ready;
+      if(!mounted.current||(invite&&!isLiveInvite(invite)))throw new PilotError(409,'expired');
       // The browser applies only supported ideal capture constraints. Local preview stays muted.
       const local=pendingMedia=await navigator.mediaDevices.getUserMedia({audio:{
         echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},channelCount:{ideal:1}
@@ -422,6 +428,7 @@ export default function Pilot() {
     busyRef.current=true;setBusy('logout');
     await hangUp();
     await disablePilotPush(session).catch(()=>{});
+    if(isRidersAndroid())await ridersAndroid.callerNames({riders:[]}).catch(()=>{});
     await api('/session',session,'DELETE').catch(()=>{});
     writePilotSession(null);setSession(null);setIncoming(null);setPeers([]);setRecentRiders([]);setPeerId('');setMessages([]);setDraft('');setRideSummaryDraft('');setNotice('');setPushOpen(false);setKaskOpen(false);pending.current=[];
     busyRef.current=false;setBusy('');
@@ -430,7 +437,7 @@ export default function Pilot() {
   useEffect(()=>{
     if(!session)return;
     let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;
-    let refreshing=false, nextPeers=0;
+    let refreshing=false, queuedWake=false, nextPeers=0;
     async function refresh() {
       if(stopped||refreshing)return;
       refreshing=true;
@@ -438,19 +445,6 @@ export default function Pilot() {
         if(document.hidden && !rtc.current)return;
         const me=session!;
         const target=peerRef.current;
-        if(Date.now()>=nextPeers){
-          const listed=await api<{peers:Rider[]}>('/peers',me);
-          if(stopped)return;
-          setPeers(listed.peers);nextPeers=Date.now()+24_000;
-          const notifications=pending.current;
-          for(let i=notifications.length-1;i>=0;i--){
-            const notification=notifications[i];
-            if(!notification.chatId)continue;
-            const rider=listed.peers.find(r=>`dm_${[r.id,me.user.id].sort().join('_')}`===notification.chatId);
-            if(rider){setReplyDraft(null);setPeerId(rider.id);setMessages([]);}
-            notifications.splice(i,1);
-          }
-        }
         const response=await api<{calls:Call[]}>('/calls',me);
         if(stopped)return;
         setOnline(true);
@@ -459,9 +453,16 @@ export default function Pilot() {
         for(const intent of pending.current) {
           if(!intent.callId){if(intent.chatId)rest.push(intent);continue;}
           const invite=invites.find(call=>call.id===intent.callId);
-          if(!invite)continue;
+          if(!invite){
+            if(intent.action==='accept'||intent.action==='reject')
+              setNotice('Arama artık açık değil. Son Aramalar’dan tekrar arayabilirsin.');
+            continue;
+          }
           if(intent.action==='reject') void reject(invite);
-          else if(intent.action==='accept')void callPeer(invite.kind,invite);
+          else if(intent.action==='accept'){
+            if(busyRef.current&&!rtc.current){rest.push(intent);continue;}
+            void callPeer(invite.kind,invite);
+          }
           else setIncoming(invite);
         }
         pending.current=rest;
@@ -471,7 +472,9 @@ export default function Pilot() {
           const found=response.calls.find(c=>c.id===own.call?.id);
           if(found){
             if(!['ringing','connected'].includes(found.status)||(found.status==='ringing'&&!isLiveInvite(found))){
-              clearRtc(own);setNotice(found.status==='rejected'?'Arama reddedildi.':'Arama sona erdi.');
+              const noAnswer=own.call.status==='ringing'&&own.call.callerId===me.user.id&&
+                Date.now()-Date.parse(own.call.createdAt)>=45_000;
+              clearRtc(own);setNotice(found.status==='rejected'?'Arama reddedildi.':noAnswer?'Arama cevaplanmadı.':'Arama sona erdi.');
             }else{
               own.call=found;setActive(found);
               if(found.status==='connected'){
@@ -493,6 +496,20 @@ export default function Pilot() {
             }
           }
         }
+        if(Date.now()>=nextPeers){
+          const listed=await api<{peers:Rider[]}>('/peers',me);
+          if(stopped)return;
+          setPeers(listed.peers);nextPeers=Date.now()+24_000;
+          if(isRidersAndroid())void ridersAndroid.callerNames({riders:listed.peers}).catch(()=>{});
+          const notifications=pending.current;
+          for(let i=notifications.length-1;i>=0;i--){
+            const notification=notifications[i];
+            if(!notification.chatId)continue;
+            const rider=listed.peers.find(r=>`dm_${[r.id,me.user.id].sort().join('_')}`===notification.chatId);
+            if(rider){setReplyDraft(null);setPeerId(rider.id);setMessages([]);}
+            notifications.splice(i,1);
+          }
+        }
         if(target && !stopped && !document.hidden && !rtc.current) await conversation(target);
       }catch(error){if(!stopped){setOnline(false);if(error instanceof PilotError && error.status===401)setNotice('Oturum süresi doldu. Çıkış yapıp yeniden gir.');}}
       finally {
@@ -500,12 +517,23 @@ export default function Pilot() {
         if (!stopped && (!document.hidden || rtc.current)) {
           // Push handles background alerts; poll only while visible or in a call.
           const interval=rtc.current?(rtc.current.pc.connectionState==='connected'?3500:1200):(peerRef.current?5500:7000);
-          timer=setTimeout(refresh,interval);
+          const delay=queuedWake?0:pending.current.some(p=>p.action==='accept')?500:interval;
+          queuedWake=false;
+          timer=setTimeout(refresh,delay);
         }
       }
     }
-    const wake=()=>{clearTimeout(timer);void refresh();};
-    const collect=(intent:Intent)=>{if(intent.callId||intent.chatId){pending.current.push(intent);nextPeers=0;wake();}};
+    const wake=()=>{clearTimeout(timer);if(refreshing){queuedWake=true;return;}void refresh();};
+    const collect=(intent:Intent)=>{
+      if(intent.history){navigate('calls');return;}
+      if(intent.callId||intent.chatId){
+        if(intent.expiresAt&&intent.expiresAt<=Date.now()){setNotice('Arama süresi doldu. Son Aramalar’dan tekrar arayabilirsin.');return;}
+        if(!pending.current.some(item=>item.callId===intent.callId&&item.chatId===intent.chatId&&item.action===intent.action)){
+          pending.current.push(intent);if(intent.chatId)nextPeers=0;
+        }
+        wake();
+      }
+    };
     const url = new URL(window.location.href);
     if(url.searchParams.has('call')||url.searchParams.has('chat')){
       collect({ callId:url.searchParams.get('call')||undefined,chatId:url.searchParams.get('chat')||undefined,action:url.searchParams.get('action')==='reject'?'reject':'open' });
@@ -519,13 +547,15 @@ export default function Pilot() {
         setNotice('Deneme bildirimi bu telefona ulaştı.');
       }
     };
-    const onNative=(intent:Intent)=>{if(intent.callId||intent.chatId)collect(intent);else void ridersAndroid.pending().then(collect).catch(()=>{});};
+    const readNative=()=>{void ridersAndroid.pending().then(collect).catch(()=>{});wake();};
+    const onNative=(intent:Intent)=>{if(intent.callId||intent.chatId||intent.history)collect(intent);else readNative();};
     navigator.serviceWorker?.addEventListener('message',onSW);
     document.addEventListener('visibilitychange',wake);
     const native=isRidersAndroid()?ridersAndroid.addListener('intent',onNative).catch(()=>null):null;
-    if(native)void ridersAndroid.pending().then(collect).catch(()=>{});
+    const resumed=native?ridersAndroid.addListener('resumed',readNative).catch(()=>null):null;
+    if(native)void native.then(()=>{if(!stopped)readNative();});
     wake();
-    return()=>{stopped=true;clearTimeout(timer);navigator.serviceWorker?.removeEventListener('message',onSW);document.removeEventListener('visibilitychange',wake);void native?.then(listener=>listener?.remove());};
+    return()=>{stopped=true;clearTimeout(timer);navigator.serviceWorker?.removeEventListener('message',onSW);document.removeEventListener('visibilitychange',wake);void native?.then(listener=>listener?.remove());void resumed?.then(listener=>listener?.remove());};
   },[session]);
 
   useEffect(()=>{

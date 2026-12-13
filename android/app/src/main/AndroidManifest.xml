@@ -29,6 +29,7 @@
         </activity>
 
         <activity android:name=".CallNoticeActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@style/AppTheme.NoActionBar" />
+        <receiver android:name=".MissedCallReceiver" android:exported="false" />
         <service android:name=".RidersMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>

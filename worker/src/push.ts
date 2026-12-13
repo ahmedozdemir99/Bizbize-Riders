@@ -97,7 +97,10 @@ export function createNotifier(db:Database,provider:PushProvider):Notifier {
       let status:number;
       const ttl=Math.ceil((Date.parse(job.expiry)-Date.now())/1000);
       if(ttl<=0){await setDone(true);return;}
-      try {status=await provider.send(job as Delivery,job.payload,ttl);}catch{status=503;}
+      // Only the user's Android device receives an opaque caller ID; names stay in the local roster.
+      const payload=job.transport==='fcm'&&job.payload.type==='call'
+        ? {...job.payload,callerId:job.actor_id}:job.payload;
+      try {status=await provider.send(job as Delivery,payload,ttl);}catch{status=503;}
       if(status===404||status===410){
         await db.query('delete from riders.subscriptions where id=$1',[job.subscription_id]);
         return;

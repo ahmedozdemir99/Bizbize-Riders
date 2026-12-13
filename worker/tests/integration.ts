@@ -251,6 +251,11 @@ assert.equal((await call('/calls?peerId='+bId,'GET',undefined,a.token)).value.ca
 
 
 
+// The native device resolves only an opaque caller ID with its local roster. The web payload stays private.
+const identityTargets=deliveries.filter(d=>d.payload.type==='call'&&d.payload.callId===id);
+assert.equal(identityTargets.find(d=>d.address==='fcm:'+bFcm)?.payload.callerId,aId);
+assert.equal(identityTargets.find(d=>d.address===bWeb)?.payload.callerId,undefined);
+assert(identityTargets.some(d=>d.address===bWeb));
 const rejected=await call('/calls','POST',{peerId:bId,kind:'audio',offer},a.token);
 assert.equal(rejected.status,201);
 assert.equal((await call('/calls/'+rejected.value.call.id,'PATCH',{status:'rejected'},b.token)).value.call.status,'rejected');
