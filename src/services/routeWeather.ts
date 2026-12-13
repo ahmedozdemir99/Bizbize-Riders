@@ -22,14 +22,14 @@ async function get(url:string, signal:AbortSignal){
  if(!response.ok) throw new Error('Hizmete şu anda ulaşılamıyor. Biraz sonra tekrar dene.');
  return response.json();
 }
-async function place(input:string,signal:AbortSignal):Promise<RoutePoint>{
+async function place(input:string,signal:AbortSignal,strict=false):Promise<RoutePoint>{
  const [city,province]=input.split(',').map(part=>part.trim());
  const params=new URLSearchParams({name:city,count:'12',language:'tr',countryCode:'TR'});
  const data=await get(GEOCODE+'?'+params,signal);
  type Entry={name:string;admin1?:string;admin2?:string;country_code?:string;latitude:number;longitude:number};
  const options:Entry[]=Array.isArray(data?.results)?data.results.filter((p:Entry)=>p&&typeof p.name==='string'&&number(p.latitude)!==null&&number(p.longitude)!==null&&p.country_code==='TR'):[];
  const filtered=province?options.filter(p=>[p.admin1,p.admin2].some(x=>x&&norm(x)===norm(province))):options;
- const winner=filtered.find(p=>norm(p.name)===norm(city))??filtered[0];
+ const winner=filtered.find(p=>norm(p.name)===norm(city))??(strict?undefined:filtered[0]);
  if(!winner) throw new Error('“'+input+'” bulunamadı. İlçe, il biçiminde yazmayı dene.');
  return {lat:winner.latitude,lon:winner.longitude,name:winner.admin1&&norm(winner.admin1)!==norm(winner.name)?winner.name+', '+winner.admin1:winner.name};
 }
@@ -41,9 +41,9 @@ function interpolate(line:Pair[],cumulative:number[],target:number):Pair{
  const part=(target-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
  return [line[i-1][0]+part*(line[i][0]-line[i-1][0]),line[i-1][1]+part*(line[i][1]-line[i-1][1])];
 }
-export async function getRouteForecast(inputs:string[], start:number, signal:AbortSignal):Promise<RouteForecast>{
+export async function getRouteForecast(inputs:string[], start:number, signal:AbortSignal, options:{strictPlaces?:boolean;sampleOnly?:boolean}={}):Promise<RouteForecast>{
  if(inputs.length<2||inputs.length>3||inputs.some(p=>p.trim().length<2||p.length>70)) throw new Error('Başlangıç ve varış için il veya ilçe gir.');
- const points=await Promise.all(inputs.map(input=>place(input,signal)));
+ const points=await Promise.all(inputs.map(input=>place(input,signal,options.strictPlaces)));
  const coordinates=points.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';');
  // The FOSSGIS public instance asks each client to stay under one request per second.
  const wait=Math.max(0,1100-(Date.now()-lastRouteRequest));
@@ -68,7 +68,7 @@ export async function getRouteForecast(inputs:string[], start:number, signal:Abo
   return start+secs*1000;
  };
  const pointAt=(along:number)=>interpolate(line,cumulative,along);
- const districts=await traceDistricts(cumulative,pointAt,signal).catch(()=>{
+ const districts=options.sampleOnly?[]:await traceDistricts(cumulative,pointAt,signal).catch(()=>{
   if(signal.aborted)throw new DOMException('Canceled','AbortError');
   return [];
  });
@@ -146,13 +146,22 @@ export function assessRideWeather(r:RouteReading):RideWeatherRisk{
  return{level:incomplete?'unknown':'favorable',reasons:[],incomplete};
 }
 
-export async function getPlaceWeather(input:string,at:number,signal:AbortSignal):Promise<RouteReading>{
- const point=await place(input,signal);
+export async function getPlaceWeatherWindow(input:string,times:number[],signal:AbortSignal,strictPlace=false):Promise<RouteReading[]>{
+ const point=await place(input,signal,strictPlace);
  const hourly='temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code';
  const query=new URLSearchParams({latitude:String(point.lat),longitude:String(point.lon),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
  const data=(await get(FORECAST+'?'+query,signal))?.hourly as Record<string,unknown[]>|undefined;
- const index=Array.isArray(data?.time)?data.time.indexOf(Math.floor(at/3600000)*3600):-1;
- if(index<0)throw new Error('Bu saat için hava tahmini bulunamadı.');
- const measure=(field:string)=>number(data?.[field]?.[index]);
- return {name:point.name,at,km:0,temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
+ const readings=times.flatMap(at=>{
+  const index=Array.isArray(data?.time)?data.time.indexOf(Math.floor(at/3600000)*3600):-1;
+  if(index<0)return [];
+  const measure=(field:string)=>number(data?.[field]?.[index]);
+  const reading={name:point.name,at,km:0,temperature:measure('temperature_2m'),wind:measure('wind_speed_10m'),gust:measure('wind_gusts_10m'),rainChance:measure('precipitation_probability'),precipitation:measure('precipitation'),code:measure('weather_code')};
+  return [reading.temperature,reading.wind,reading.gust,reading.rainChance,reading.precipitation,reading.code].every(v=>v===null)?[]:[reading];
+ });
+ if(!readings.length)throw new Error('Bu saat için hava tahmini bulunamadı.');
+ return readings;
+}
+
+export async function getPlaceWeather(input:string,at:number,signal:AbortSignal,strictPlace=false):Promise<RouteReading>{
+ return (await getPlaceWeatherWindow(input,[at],signal,strictPlace))[0];
 }

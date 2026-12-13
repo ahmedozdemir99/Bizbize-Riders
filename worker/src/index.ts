@@ -15,6 +15,7 @@ import {createApp} from './http';
 import {cleanOutbox,createNotifier,createProvider} from './push';
 import {createTurnIssuer} from './turn';
 import {createRidGeminiLoader,type RidGeminiEnv} from './ridGemini';
+import {loadRidContext} from './ridContext';
 
 type Env=RidGeminiEnv&{
   DATABASE_URL:string;
@@ -42,7 +43,7 @@ function setup(env:Env) {
   const sql=neon(env.DATABASE_URL);
   const db:Database={query:async(text,params=[])=>await sql.query(text,params,{fetchOptions:{signal:AbortSignal.timeout(9000)}})};
   const notifier=createNotifier(db,createProvider(env));
-  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier,createTurnIssuer(env),undefined,undefined,createRidGeminiLoader(env));
+  const app=createApp(db,{inviteSigningKey:env.RIDERS_INVITE_SIGNING_KEY||'',origins},notifier,createTurnIssuer(env),undefined,undefined,createRidGeminiLoader(env,undefined,loadRidContext));
   return state={envKey,app,db,notifier};
 }
 // Each fixed migration belongs only to this isolated Riders database.

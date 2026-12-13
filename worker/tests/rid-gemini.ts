@@ -36,8 +36,8 @@ const stub:typeof fetch=async (input,init)=>{
  assert.equal(body.generationConfig.candidateCount,1);
  assert.equal(body.generationConfig.maxOutputTokens,1200);
  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'LOW');
- assert.match(body.systemInstruction.parts[0].text,/Rizeye gidilir mi/);
- assert.match(body.systemInstruction.parts[0].text,/Güncel değer, yol açıklığı, haber başlığı veya kaynak uydurma/);
+ assert.match(body.systemInstruction.parts[0].text,/Yazım hatalarında anlaşılan niyeti/);
+ assert.match(body.systemInstruction.parts[0].text,/Canlı trafik, kapanma ve yol zemini doğrulanmadıysa/);
  assert(!body.tools);
  return Response.json(canned);
 };
