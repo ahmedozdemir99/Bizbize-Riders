@@ -1,18 +1,17 @@
-import {useState} from 'react';
+import {isRidersAndroid,ridersAndroid} from '../services/androidPush';
+import {useEffect,useState} from 'react';
+import {parsePilotContactLink,pilotContactLink} from '../services/pilotContactLink';
 import {api,type Rider,type Session} from '../services/pilot';
 
-const contactLink='https://bizbize-riders-pilot.vercel.app/#kisi=';
-export function PilotPrivateContacts({session,onAdded}:{session:Session;onAdded:(rider:Rider)=>void}){
+export function PilotPrivateContacts({session,onAdded,initialCode,onConsumed}:{session:Session;onAdded:(rider:Rider)=>void;initialCode:string;onConsumed:()=>void}){
  const [generated,setGenerated]=useState('');
- const [pasted,setPasted]=useState(()=>{
-  const url=new URL(window.location.href);
-  return /^#kisi=[a-f0-9]{32}$/.test(url.hash)?contactLink+url.hash.slice(6):'';
- });
+ const [pasted,setPasted]=useState(()=>pilotContactLink(initialCode));
+ useEffect(()=>{if(initialCode)setPasted(pilotContactLink(initialCode));},[initialCode]);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
  async function create() {
   setBusy(true);setNotice('');
-  try{const {code}=await api<{code:string}>('/contacts/link',session,'POST');setGenerated(contactLink+code);}
+  try{const {code}=await api<{code:string}>('/contacts/link',session,'POST');setGenerated(pilotContactLink(code));}
   catch{setNotice('Bağlantı oluşturulamadı. Biraz sonra tekrar dene.');}
   finally{setBusy(false);}
  }
@@ -20,14 +19,19 @@ export function PilotPrivateContacts({session,onAdded}:{session:Session;onAdded:
   try{await navigator.clipboard.writeText(generated);setNotice('Bağlantı kopyalandı.');}
   catch{setNotice('Bağlantıya uzun basıp kopyalayabilirsin.');}
  }
+ async function share(){
+  if(isRidersAndroid()){try{await ridersAndroid.shareContact({code:parsePilotContactLink(generated)});}catch{await copy();}return;}
+  if(!navigator.share){await copy();return;}
+  try{await navigator.share({title:'BizBize Riders',text:'Riders’da beni ekle',url:generated});}
+  catch(error){if(!(error instanceof DOMException&&error.name==='AbortError'))await copy();}
+ }
  async function add(){
-  const raw=pasted.trim();
-  const code=/^[a-f0-9]{32}$/.test(raw)?raw:raw.startsWith(contactLink)?raw.slice(contactLink.length):'';
+  const code=parsePilotContactLink(pasted);
   if(!/^[a-f0-9]{32}$/.test(code)){setNotice('Bir Riders kişi bağlantısı yapıştır.');return;}
   setBusy(true);setNotice('');
   try{
     const {peer}=await api<{peer:Rider}>('/contacts/add',session,'POST',{code});
-    if(window.location.hash==='#kisi='+code)history.replaceState(history.state,'',window.location.pathname+window.location.search);
+    if(code===initialCode)onConsumed();
     setPasted('');onAdded(peer);
   }catch{setNotice('Bağlantı geçersiz, kullanılmış veya süresi dolmuş. Arkadaşından yenisini iste.');}
   finally{setBusy(false);}
@@ -38,13 +42,14 @@ export function PilotPrivateContacts({session,onAdded}:{session:Session;onAdded:
    <button type="button" className="min-h-11 w-full rounded-lg bg-[#a52e57] px-3 text-sm font-semibold" disabled={busy} onClick={()=>void create()}>Kişi bağlantısı oluştur</button>
    {generated&&<div className="my-2 flex flex-wrap gap-2">
      <input aria-label="Oluşturulan kişi bağlantısı" className="biker-input min-w-0 flex-1 rounded-lg p-2" readOnly value={generated} onFocus={e=>e.target.select()}/>
+     <button type="button" className="min-h-11 rounded-lg border border-[#526583] px-3" onClick={()=>void share()}>Paylaş</button>
      <button type="button" className="min-h-11 rounded-lg border border-[#526583] px-3" onClick={()=>void copy()}>Kopyala</button>
    </div>}
    <label className="mt-3 block text-sm">Arkadaşının bağlantısı
      <input className="biker-input mt-1 block w-full rounded-lg p-2" autoCapitalize="none" autoComplete="off" spellCheck={false}
        value={pasted} maxLength={220} placeholder="Kişi bağlantısını yapıştır" onChange={e=>setPasted(e.target.value)}/>
    </label>
-   <button className="mt-2 min-h-11 w-full rounded-lg border border-[#526583] px-3" type="button" disabled={busy||!pasted.trim()} onClick={()=>void add()}>Kişiyi ekle</button>
+   <button className="mt-2 min-h-11 w-full rounded-lg border border-[#526583] px-3" type="button" disabled={busy||!pasted.trim()} onClick={()=>void add()}>{initialCode?'Kişiyi ekle ve sohbeti aç':'Kişiyi ekle'}</button>
    {notice&&<p className="mt-2 text-sm" role="status">{notice}</p>}
  </details>;
 }

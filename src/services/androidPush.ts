@@ -18,6 +18,8 @@ interface RidersAndroidPlugin {
   lockedConnected(options:{callId:string}):Promise<void>;
   lockedClose():Promise<void>;
   pending(): Promise<AndroidIntent>;
+  contactLink(): Promise<{code?:string}>;
+  shareContact(options:{code:string}):Promise<void>;
   addListener(event: 'intent', listener: (intent: AndroidIntent) => void): Promise<PluginListenerHandle>;
   addListener(event: 'resumed', listener: () => void): Promise<PluginListenerHandle>;
 }

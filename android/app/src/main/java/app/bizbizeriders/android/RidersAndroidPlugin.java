@@ -225,6 +225,28 @@ public class RidersAndroidPlugin extends Plugin {
             call.resolve();
         });
     }
+    @PluginMethod public void shareContact(PluginCall call) {
+        String code=call.getString("code");
+        if(!(getActivity() instanceof MainActivity) || code==null || !code.matches("[a-f0-9]{32}")){
+            call.reject("Geçersiz kişi bağlantısı.");return;
+        }
+        getActivity().runOnUiThread(()->{
+            try {
+                Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT,"https://bizbize-riders-pilot.vercel.app/kisi#kisi="+code);
+                getActivity().startActivity(Intent.createChooser(send,"Riders bağlantısını paylaş"));
+                call.resolve();
+            }catch(ActivityNotFoundException | SecurityException e){call.reject("Paylaşım açılamadı.");}
+        });
+    }
+    @PluginMethod public void contactLink(PluginCall call) {
+        JSObject result=new JSObject();
+        if(getActivity() instanceof MainActivity main){
+            String code=main.takeContactCode();
+            if(code!=null)result.put("code",code);
+        }
+        call.resolve(result);
+    }
     @PluginMethod public void pending(PluginCall call) {
         call.resolve(getActivity() instanceof LockedCallActivity?new JSObject():takeIntent());
     }

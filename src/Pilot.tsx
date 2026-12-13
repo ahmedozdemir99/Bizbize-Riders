@@ -1,3 +1,4 @@
+import {contactCodeFromHash,pilotAndroidContactIntent} from './services/pilotContactLink';
 import {useHiddenPilotContacts} from './hooks/useHiddenPilotContacts';
 import {RidersEngraving} from './components/RidersMotifs';
 import {PilotDriverIdentity,PilotDriverProfile} from './components/PilotDriverProfile';
@@ -102,6 +103,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const lockInvite=useRef<AndroidIntent|null>(null);
   const [lockedCaller,setLockedCaller]=useState('BizBize Riders');
   const [session,setSession] = useState(readPilotSession);
+  const [contactCode,setContactCode]=useState(()=>lockedCallOnly?'':contactCodeFromHash(window.location.hash));
+  const openedContact=useRef('');
   const [peers,setPeers] = useState<Rider[]>([]);
   const [recentRiders,setRecentRiders]=useState<Rider[]>([]);
   const {hidden,saveHidden}=useHiddenPilotContacts(session?.user.id);
@@ -216,11 +219,22 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     return()=>window.removeEventListener('hashchange',getInvite);
   },[session]);
   useEffect(()=>{
-    if(lockedCallOnly||!session)return;
-    const detect=()=>{if(/^#kisi=[a-f0-9]{32}$/.test(window.location.hash))setPickerOpen(true);};
-    detect();window.addEventListener('hashchange',detect);
-    return()=>window.removeEventListener('hashchange',detect);
-  },[session,lockedCallOnly]);
+    if(lockedCallOnly)return;
+    const detect=()=>{const code=contactCodeFromHash(window.location.hash);if(code)setContactCode(code);};
+    window.addEventListener('hashchange',detect);
+    let active=true;
+    const read=()=>{void ridersAndroid.contactLink().then(result=>{if(active&&result.code&&/^[a-f0-9]{32}$/.test(result.code))setContactCode(result.code);}).catch(()=>{});};
+    const listener=isRidersAndroid()?ridersAndroid.addListener('intent',read).then(handle=>{read();return handle;}).catch(()=>null):null;
+    return()=>{active=false;window.removeEventListener('hashchange',detect);void listener?.then(handle=>handle?.remove());};
+  },[lockedCallOnly]);
+  useEffect(()=>{
+    if(!session||!contactCode||peer||incoming||groupsOpen||historyOpen||openedContact.current===contactCode)return;
+    openedContact.current=contactCode;setPickerOpen(true);
+  },[session,contactCode,peer,incoming,groupsOpen,historyOpen]);
+  function consumeContact(){
+    setContactCode('');openedContact.current='';
+    if(contactCodeFromHash(window.location.hash))history.replaceState(history.state,'','/');
+  }
   useEffect(()=>{ if(localMedia.current)localMedia.current.srcObject=media.local??null; },[media.local]);
   useEffect(()=>{ if(remoteMedia.current){remoteMedia.current.srcObject=media.remote??null; void remoteMedia.current.play().catch(()=>{});} },[media.remote,media.local]);
   useEffect(()=>{
@@ -794,7 +808,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         }}/>}
       {session&&!peer&&<PilotRouteWeather key={session.user.id} id="riders-route-forecast" open={routeOpen} onClose={()=>{setRouteOpen(false);routeTrigger.current?.focus();}}/>}
       {session&&profileOpen&&!incoming&&!showPanel&&<PilotDriverProfile session={session} onClose={()=>setProfileOpen(false)}/>}
-      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker session={session} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid} onAdded={entry=>{if(!hidden.includes(entry.id)||saveHidden(hidden.filter(id=>id!==entry.id)))openRider(entry);}} hidden={hidden} saveHidden={saveHidden}/>}
+      {session&&pickerOpen&&!peer&&!incoming&&<RidersPicker session={session} peers={peers} onClose={()=>setPickerOpen(false)} onSelect={select} onRid={openRid} onAdded={entry=>{if(!hidden.includes(entry.id)||saveHidden(hidden.filter(id=>id!==entry.id)))openRider(entry);}} hidden={hidden} saveHidden={saveHidden} initialCode={contactCode} onConsumed={consumeContact}/>}
       {session&&groupsOpen&&!incoming&&<PilotRideGroups session={session} peers={visiblePeers} onClose={()=>setGroupsOpen(false)} onRid={openRid} ridHandle={ridGroup}/>}
       {session&&historyOpen&&<PilotCallHistory session={session} onClose={()=>setHistoryOpen(false)} onRid={openRid} onRedial={redialFromHistory} hidden={hidden} redialDisabled={!!busy||!!showPanel||!!ringingCall}/>}
       {notice&&<p className="mx-1 mt-3 rounded-xl border border-[#8e4165] bg-[#101827] p-3 text-sm text-[#edf3ff]" role="status">{notice}</p>}
@@ -805,7 +819,12 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         <button className="biker-btn min-h-11 w-full rounded-xl bg-[#a52e57] px-4 py-3 font-semibold text-white disabled:opacity-50" disabled={!!busy||!pairCode.trim()}>{busy==='pair'?'Bağlanıyor…':'Hesabı bağla'}</button>
         <button type="button" disabled={!!busy} className="min-h-11 w-full rounded-xl border border-[#566987]" onClick={()=>{setPairMode(false);setPairCode('');setNotice('');}}>Geri dön</button>
       </form>:<form className="my-12 space-y-4 rounded-2xl border border-[#303c53] bg-[#101827] p-5 shadow-lg sm:p-8" onSubmit={authSubmit}>
-        <h2 className="text-2xl">Sürüşe katıl</h2>
+        <h2 className="text-2xl">{contactCode?'Riders kişi daveti':'Sürüşe katıl'}</h2>
+        {contactCode&&<div className="space-y-2 rounded-lg border border-[#566987] p-3 text-sm">
+          {isRidersAndroidBuild()?<p>Adını yaz. Hesabın açılınca gelen kişi davetini onaylayabilirsin.</p>:
+          <><p>Bu bağlantı hesap kodu değil. Android uygulaması yüklüyse daveti orada aç.</p>
+          <a href={pilotAndroidContactIntent(contactCode)} className="inline-block rounded-lg bg-[#32486f] px-3 py-3 font-semibold text-white">Riders uygulamasında aç</a></>}
+        </div>}
         <p className="text-sm text-[#c5d2e6]">{openAndroidSignup?'Adını yazıp kendi Riders hesabını oluştur. Davet kodu gerekmez.':linkLoaded?'Davet kodun hazır.':'Adını ve sana verilen özel davet kodunu yaz.'}</p>
         {uninstalledIphone&&<p className="rounded-lg border border-[#8e4165] bg-[#391e37]/30 p-3 text-sm text-[#edf3ff]">Kodu kopyala. Safari’de Paylaş → Ana Ekrana Ekle; simgeden açıp kodu yapıştır.</p>}
         {uninstalledAndroid&&<p className="text-sm text-[#c5d2e6]">Kısayol için Chrome’da ⋮ → Ana ekrana ekle.</p>}

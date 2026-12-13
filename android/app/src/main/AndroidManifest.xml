@@ -26,6 +26,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="bizbize-riders-pilot.vercel.app" android:path="/kisi" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bizbizeriders" android:host="kisi" />
+            </intent-filter>
         </activity>
 
         <activity android:name=".CallNoticeActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@style/AppTheme.NoActionBar" />
