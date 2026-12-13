@@ -42,6 +42,26 @@ const groupText='Kortej ile konuşmanın kaydırılabilen mesajı';
   await p.getByRole('button',{name:'Yeni sohbet',exact:true}).click();
   await p.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Deniz',exact:true}).click();
   const log=p.getByRole('log',{name:'Sohbet mesajları'});
+  await p.evaluate(()=>{
+    document.documentElement.style.setProperty('--safe-area-inset-top','22px');
+    document.documentElement.style.setProperty('--safe-area-inset-bottom','18px');
+  });
+  async function fits(viewportHeight){
+    const composer=await p.getByRole('form',{name:'Sohbet yazma alanı'}).boundingBox();
+    const shell=await p.locator('.riders-chat-viewport').boundingBox();
+    const header=await p.locator('.riders-chat-head').boundingBox();
+    assert(composer&&shell&&header&&header.y>=21,'safe-area top');
+    const gap=viewportHeight-composer.y-composer.height;
+    assert(gap>=17&&gap<=22,'composer should meet system bottom padding, got '+gap);
+    assert(Math.abs(shell.height-viewportHeight)<2);
+  }
+  await fits(830);
+  await p.setViewportSize({width,height:570});
+  await p.waitForFunction(()=>Math.abs(document.querySelector('.riders-chat-viewport').getBoundingClientRect().height-570)<2);
+  await fits(570);
+  await p.setViewportSize({width,height:830});
+  await p.waitForFunction(()=>Math.abs(document.querySelector('.riders-chat-viewport').getBoundingClientRect().height-830)<2);
+
   const text=log.getByText(directText,{exact:true});
   const bubble=log.locator('article').filter({hasText:directText});
   const draft=p.getByRole('button',{name:'Yanıtı kaldır',exact:true});
@@ -73,7 +93,8 @@ const groupText='Kortej ile konuşmanın kaydırılabilen mesajı';
   await text.scrollIntoViewIfNeeded();
   await gesture(text,87,5,{beforeEnd:async()=>{
    const transform=await bubble.evaluate(el=>el.style.translate);
-   if(width===320)assert.equal(transform,'','reduce-motion disables drag feedback');
+   assert(await bubble.locator('.riders-swipe-reply[data-ready]').count(),'reply icon confirms threshold');
+   if(width===320)assert.equal(transform,'','reduce-motion disables drag movement');
    else assert(Number.parseFloat(transform)>0,'regular motion gives visible feedback');
   }});
   await draft.waitFor();

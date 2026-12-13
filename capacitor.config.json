@@ -1,1 +1,1 @@
-{"appId":"app.bizbizeriders.android","appName":"BizBize Riders","webDir":"dist","server":{"androidScheme":"https"}}
+{"appId":"app.bizbizeriders.android","appName":"BizBize Riders","webDir":"dist","server":{"androidScheme":"https"},"plugins":{"SystemBars":{"style":"DARK"}}}

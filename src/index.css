@@ -244,7 +244,23 @@
 .riders-roster-search svg {flex:none;}
 .riders-roster-search input {min-width:0;flex:1;color:#e9f2fc;background:transparent;font-size:1rem;outline:none;}
 .riders-roster-search:focus-within {outline:2px solid #7cadef;outline-offset:2px;}
-.riders-chat-surface {min-height:calc(100dvh - 3.1rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 3.1rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));}
+/* Capacitor can supply safe areas as CSS variables, Safari as env(). Never add both. */
+.riders-safe-shell {
+  padding-block:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+}
+html:has(.riders-chat-viewport),body:has(.riders-chat-viewport) {overflow:hidden;overscroll-behavior:none;}
+.riders-chat-viewport {
+  position:fixed;inset-inline:0;top:var(--riders-chat-top,0px);
+  height:var(--riders-chat-height,100dvh);min-height:0;box-sizing:border-box;overflow:hidden;
+  padding-inline:var(--safe-area-inset-left,env(safe-area-inset-left,0px)) var(--safe-area-inset-right,env(safe-area-inset-right,0px));
+}
+.riders-chat-frame {height:100%;min-height:0;margin-inline:auto;padding:0 .4rem;overflow:hidden;}
+.riders-chat-surface {min-height:0;max-height:none;}
+.riders-chat-log {overscroll-behavior-y:contain;overflow-x:clip;}
+.riders-reply-entrance {animation:riders-reply-in 190ms cubic-bezier(.2,.8,.3,1) both;}
+@keyframes riders-reply-in {from{translate:0 8px;opacity:.38}to{translate:0 0;opacity:1}}
+@media(min-width:640px){.riders-chat-frame{padding-inline:.75rem;}}
+@media(max-width:639px){.riders-chat-surface{border-radius:.85rem .85rem 0 0;}}
 .riders-chat-head {display:flex;min-width:0;flex:none;align-items:center;gap:.25rem;border-bottom:1px solid #232d41;padding:.35rem .38rem;background:linear-gradient(110deg,#12161f,#151412);}
 .riders-chat-head-button {display:grid;place-items:center;min-width:42px;min-height:44px;border-radius:.7rem;color:#cfe2f8;cursor:pointer;}
 .riders-chat-head-button:disabled {opacity:.45;cursor:auto;}
@@ -536,3 +552,22 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 @media (max-width:365px) {
   .riders-chat-head .riders-chat-avatar {display:none;}
 }
+
+.riders-message-bubble .riders-swipe-reply {
+  position:absolute;inset-inline-start:-1.55rem;top:.15rem;display:grid;place-items:center;
+  width:1.72rem;height:1.72rem;border-radius:50%;background:#263954;color:#cfe7ff;
+  box-shadow:0 1px 4px #0008;pointer-events:none;z-index:1;
+}
+.riders-message-bubble[data-mine="true"] .riders-swipe-reply {inset-inline-start:-2.05rem;}
+.riders-message-bubble .riders-swipe-reply[data-ready] {color:white;background:#8b315d;}
+.riders-message-bubble[data-swipe-return] {transition:translate 180ms cubic-bezier(.2,.9,.3,1);}
+@media(prefers-reduced-motion:reduce){.riders-message-bubble[data-swipe-return]{transition:none;}}
+
+.riders-call-stage {
+ height:100dvh;overflow:auto;
+ padding-top:max(.8rem,var(--safe-area-inset-top,env(safe-area-inset-top,0px)));
+ padding-bottom:max(.8rem,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));
+ background:radial-gradient(ellipse at 50% 20%,#36243d 0%,#1b2940 47%,#090e1a 78%);
+}
+.riders-call-stage video {max-height:48dvh;}
+.riders-call-minimized {flex-shrink:0;}

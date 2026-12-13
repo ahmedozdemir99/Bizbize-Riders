@@ -1,6 +1,10 @@
 import {Check,CheckCheck,MoreHorizontal,Reply,SmilePlus,Trash2,X} from 'lucide-react';
 import {DIRECT_REACTIONS,DIRECT_REACTION_LABELS,type DirectReaction} from '../../shared/directReactions';
-import type {Message} from '../services/pilot';
+import type {Message,Session} from '../services/pilot';
+import {attachmentLabel} from '../services/pilotAttachment';
+import {PilotAttachment} from './PilotAttachment';
+import {decodePilotLocation} from '../services/pilotLocation';
+import {PilotLocationMapPreview,validPilotPreviewPoint} from './PilotLocationMapPreview';
 
 export function pilotQuoteLabel(text:string){
  if(text.startsWith('[Riders konumu] '))return 'Konum';
@@ -8,16 +12,25 @@ export function pilotQuoteLabel(text:string){
  if(text.startsWith('[Riders GIF v1] '))return 'GIF';
  return text.slice(0,160);
 }
-export function PilotQuote({quote,selfId,peerName}:{quote:NonNullable<Message['replyTo']>;selfId:string;peerName:string}){
+export function PilotQuote({quote,selfId,peerName,session}:{quote:NonNullable<Message['replyTo']>;selfId:string;peerName:string;session?:Session}){
  return <blockquote className="riders-message-quote mb-2 min-w-0 px-2 py-1.5 text-xs">
    <p className="truncate font-semibold text-[#c0e8ff]">{quote.senderId===selfId?'Sen':peerName}</p>
-   <p className="line-clamp-2 break-words text-[#d3deef]">{quote.text}</p>
+   {quote.attachment&&session
+     ? <div className="mt-1"><PilotAttachment id={quote.id} label={quote.attachment.label} mediaType={quote.attachment.mime} session={session} kind="quote"/></div>
+     : quote.location&&validPilotPreviewPoint(quote.location)
+       ? <div className="mt-1"><PilotLocationMapPreview location={quote.location} compact showLink={false}/></div>
+       : <p className="line-clamp-2 break-words text-[#d3deef]">{quote.text}</p>}
  </blockquote>;
 }
-export function PilotReplyDraft({message,selfId,peerName,onCancel}:{message:Message;selfId:string;peerName:string;onCancel:()=>void}){
+export function PilotReplyDraft({message,selfId,peerName,onCancel,session}:{message:Message;selfId:string;peerName:string;onCancel:()=>void;session?:Session}){
+ const attached=attachmentLabel(message.text),location=decodePilotLocation(message.text);
  return <div className="riders-quote-draft flex items-center gap-2 px-3 py-2">
    <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{message.senderId===selfId?'Kendi mesajını yanıtlıyorsun':peerName+' kişisini yanıtlıyorsun'}</p>
-   <p className="truncate text-xs text-[#d3deef]">{pilotQuoteLabel(message.text)}</p></div>
+   {attached&&session
+     ? <div className="mt-1"><PilotAttachment id={message.id} label={attached} session={session} kind="quote"/></div>
+     : location
+       ? <div className="mt-1"><PilotLocationMapPreview location={location} compact showLink={false}/></div>
+       : <p className="truncate text-xs text-[#d3deef]">{pilotQuoteLabel(message.text)}</p>}</div>
    <button type="button" onClick={onCancel} aria-label="Yanıtı kaldır" className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#566987]"><X size={15}/></button>
  </div>;
 }

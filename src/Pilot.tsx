@@ -1,3 +1,5 @@
+import {PilotCallStage} from './components/PilotCallStage';
+import {usePilotChatViewport} from './hooks/usePilotChatViewport';
 import {beginNativeCallAudio} from './services/nativeCallAudio';
 import {PilotPairAndroid} from './components/PilotPairAndroid';
 import {PilotRidButton} from './components/RidFrog';
@@ -7,7 +9,7 @@ import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
 import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
 import { PilotBottomNav,type RiderView } from './components/PilotBottomNav';
-import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
+import { PilotLocationMapPreview, PilotSharedLiveLocation } from './components/PilotLocationMapPreview';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
 import {usePilotReadReceipts} from './hooks/usePilotReadReceipts';
 import type {DirectReaction} from '../shared/directReactions';
@@ -18,8 +20,8 @@ import { PilotAttachment } from './components/PilotAttachment';
 import { PilotStaticLocation } from './components/PilotStaticLocation';
 import { PilotChatComposer } from './components/PilotChatComposer';
 import { attachmentLabel,fileLimit,fileTypes,uploadAttachment } from './services/pilotAttachment';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Volume2, Copy, Mic, MicOff, VideoOff,Wind,Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, MoreVertical, Settings, History, LogOut, Phone, PhoneOff, Video, Copy, Mic, MicOff, VideoOff,Wind,Trash2 } from 'lucide-react';
 import { PilotRouteWeather } from './components/PilotRouteWeather';
 import { PilotRideTools } from './components/PilotRideTools';
 import { decodePilotLocation, encodePilotLocation, type PilotLocation } from './services/pilotLocation';
@@ -35,7 +37,7 @@ import { isRidersAndroid, isRidersAndroidBuild, ridersAndroid, type AndroidInten
 const stamp = new Intl.DateTimeFormat('tr-TR', { hour:'2-digit', minute:'2-digit' });
 type Connected = { pc: RTCPeerConnection; local: MediaStream; candidates: RTCIceCandidateInit[]; signalIds: Set<string>; call: Call | null; connectedAt?: number; };
 type Intent = AndroidIntent;
-type LiveRow = PilotLocation & {id:string;senderId:string;recipientId:string;updatedAt:string;expiresAt:string};
+type LiveRow = PilotLocation & {id:string;senderId:string;recipientId:string;updatedAt:string;expiresAt:string;accuracy?:number|null};
 
 function errorLabel(error: unknown, fallback: string) {
   if (error instanceof PilotError) {
@@ -47,7 +49,6 @@ function errorLabel(error: unknown, fallback: string) {
   if (error instanceof DOMException && error.name === 'NotAllowedError') return 'Mikrofon veya kamera izni verilmedi.';
   return fallback;
 }
-function buttonText(icon: ReactNode, label: string) { return <>{icon}<span>{label}</span></>; }
 
 function IncomingCallScreen({ call, caller, onAccept, onReject }: {
   call: Call;
@@ -145,6 +146,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   useEffect(()=>{if(incoming){setGroupsOpen(false);setHistoryOpen(false);setPickerOpen(false);}},[incoming]);
   const [active,setActive] = useState<Call | null>(null);
   const [connecting,setConnecting] = useState(false);
+  const [connectingKind,setConnectingKind]=useState<Call['kind']|null>(null);
+  const captureAttempt=useRef(0);
   const [media,setMedia] = useState<{local?:MediaStream;remote?:MediaStream}>({});
   const [callStatus,setCallStatus] = useState('');
   const [muted,setMuted]=useState(false);
@@ -169,7 +172,10 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const uninstalledAndroid = /Android/i.test(navigator.userAgent)&&!isRidersAndroid()&&!isInstalled();
   const testPushReceipt = useRef(0);
   const localMedia = useRef<HTMLVideoElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const chatViewport=usePilotChatViewport(!!session&&!!peer&&!lockedCallOnly);
+  const stickToEnd=useRef(true);
+  const lastChat=useRef('');
+  const newest=messages.at(-1)?.id;
 
   function clearRtc(expected?: Connected) {
     if (expected && rtc.current !== expected) return;
@@ -178,7 +184,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     live?.pc.close();
     live?.local.getTracks().forEach(track=>track.stop());
     callAudio.current?.stop();callAudio.current=null;
-    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setMuted(false);setCameraOff(false); }
+    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setConnectingKind(null);setMuted(false);setCameraOff(false); }
   }
 
   useEffect(() => {
@@ -197,7 +203,18 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   },[session]);
   useEffect(()=>{ if(localMedia.current)localMedia.current.srcObject=media.local??null; },[media.local]);
   useEffect(()=>{ if(remoteMedia.current){remoteMedia.current.srcObject=media.remote??null; void remoteMedia.current.play().catch(()=>{});} },[media.remote,media.local]);
-  useEffect(()=>{ bottom.current?.scrollIntoView({block:'nearest'}); },[messages.length,peerId]);
+  useEffect(()=>{
+    const scroller=messageList.current;if(!scroller)return;
+    if(lastChat.current!==peerId){lastChat.current=peerId;stickToEnd.current=true;}
+    if(stickToEnd.current)scroller.scrollTop=scroller.scrollHeight;
+  },[newest,peerId]);
+  useEffect(()=>{
+    const scroller=messageList.current;if(!scroller||typeof ResizeObserver==='undefined')return;
+    const observer=new ResizeObserver(()=>{if(stickToEnd.current)scroller.scrollTop=scroller.scrollHeight;});
+    observer.observe(scroller);
+    if(scroller.firstElementChild)observer.observe(scroller.firstElementChild);
+    return()=>observer.disconnect();
+  },[peerId]);
 
   async function authSubmit(event: FormEvent) {
     event.preventDefault();
@@ -360,7 +377,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     if(!target||target===session.user.id)return;
     let live:Connected|undefined;
     let pendingMedia:MediaStream|undefined;
-    busyRef.current=true;setBusy('call');setConnecting(true);setNotice('');setCallStatus('Bağlanıyor…');
+    const attempt=++captureAttempt.current;
+    busyRef.current=true;setBusy('call');setConnecting(true);setConnectingKind(kind);setNotice('');setCallStatus('Bağlanıyor…');
     try {
       if(invite && !isLiveInvite(invite))throw new PilotError(409,'expired');
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('No media');
@@ -368,12 +386,14 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
       const config=turn.config(session);
       const route=callAudio.current=beginNativeCallAudio(kind==='video');
       await route.ready;
+      if(captureAttempt.current!==attempt)return;
       if(!mounted.current||(invite&&!isLiveInvite(invite)))throw new PilotError(409,'expired');
       // The browser applies only supported ideal capture constraints. Local preview stays muted.
       const local=pendingMedia=await navigator.mediaDevices.getUserMedia({audio:{
         echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},channelCount:{ideal:1}
       },video:kind==='video'});
       const rtcOptions=await config;
+      if(captureAttempt.current!==attempt){local.getTracks().forEach(track=>track.stop());return;}
       if(!mounted.current||(invite&&!isLiveInvite(invite)))throw new PilotError(409,'expired');
       const pc=new RTCPeerConnection(rtcOptions);
       live={pc,local,candidates:[],signalIds:new Set(),call:invite??null};rtc.current=live;
@@ -397,13 +417,17 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         setIncoming(null);
         await pc.setRemoteDescription(invite.offer);
         await pc.setLocalDescription(await pc.createAnswer());
+        if(captureAttempt.current!==attempt)return;
         const result=await api<{call:Call}>(callPath(invite.id),session,'PATCH',{status:'connected',answer:pc.localDescription?.toJSON()});
+        if(captureAttempt.current!==attempt){void api(callPath(result.call.id),session,'PATCH',{status:'ended'}).catch(()=>{});return;}
         live.call=result.call;
         if(isRidersAndroid())void ridersAndroid.dismiss({callId:invite.id}).catch(()=>{});
         if(lockedCallOnly)void ridersAndroid.lockedConnected({callId:invite.id}).catch(()=>{});
       } else {
         await pc.setLocalDescription(await pc.createOffer());
+        if(captureAttempt.current!==attempt)return;
         const result=await api<{call:Call}>('/calls',session,'POST',{peerId:target,kind,offer:pc.localDescription?.toJSON()});
+        if(captureAttempt.current!==attempt){void api(callPath(result.call.id),session,'PATCH',{status:'ended'}).catch(()=>{});return;}
         live.call=result.call;setCallStatus('Aranıyor…');
         for(const candidate of live.candidates)void api(callPath(result.call.id)+'/signals',session,'POST',{candidate}).catch(()=>{});
         live.candidates=[];
@@ -412,16 +436,18 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     }catch(error){
       if(live?.call)void api(callPath(live.call.id),session,'PATCH',{status:invite?'rejected':'ended'}).catch(()=>{});
       if(!live)pendingMedia?.getTracks().forEach(track=>track.stop());
+      if(captureAttempt.current!==attempt)return;
       clearRtc(live);
       if(error instanceof DOMException&&error.name==='NotAllowedError')setNotice(kind==='video'?'Görüntülü arama için mikrofon ve kamera iznini kontrol et.':'Sesli arama için Riders’ın mikrofon iznini kontrol et.');
       else if(error instanceof DOMException&&error.name==='NotReadableError')setNotice('Mikrofon veya kamera başka bir uygulamada kullanılıyor olabilir. Kapatıp tekrar dene.');
       else if(error instanceof DOMException&&error.name==='NotFoundError')setNotice('Bu cihazda erişilebilir bir mikrofon veya kamera bulunamadı.');
       else catchOp(error,'Arama başlatılamadı. İnternet bağlantını kontrol edip tekrar dene.');
-    }finally{busyRef.current=false;setBusy('');setConnecting(false);}
+    }finally{busyRef.current=false;setBusy('');setConnecting(false);setConnectingKind(null);}
   }
 
   async function hangUp() {
     if(!session)return;
+    captureAttempt.current++;
     const call=rtc.current?.call;
     clearRtc();
     if(call) {
@@ -623,7 +649,6 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const showPanel=connecting||active;
   const showingCall=active??incoming;
   const peerLocation=(livePeer?.peerId===peerId?livePeer.rows:[]).find(item=>item.senderId===peerId&&Date.parse(item.expiresAt)>Date.now());
-  const stalePeerLocation=!!peerLocation&&Date.now()-Date.parse(peerLocation.updatedAt)>40_000;
 
   useEffect(()=>{if(incoming)setKaskOpen(false);},[incoming?.id]);
   usePilotReadReceipts(session,peerId,messageList,messages,!!peer&&!pushOpen&&!historyOpen&&!groupsOpen&&!showPanel&&!ringingCall);
@@ -708,8 +733,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     </div>
   </main>;
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
-  return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
-    <div className={`mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6 ${session&&!peer?'riders-dock-space':''}`}>
+  return <main ref={chatViewport} className={'riders-pilot-skin riders-safe-shell overflow-x-hidden text-zinc-100 '+(peer?'riders-chat-viewport':'min-h-dvh')}>
+    <div className={`mx-auto flex max-w-2xl flex-col ${peer?'riders-chat-frame':'min-h-dvh p-3 sm:p-6'} ${session&&!peer?'riders-dock-space':''}`}>
       {!peer&&<header className="riders-pilot-header flex items-center gap-2 rounded-2xl border border-[#303c53] px-3 py-2.5 sm:gap-3 sm:px-4">
         {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}
         <div className="min-w-0 flex-1"><h1 className="riders-head-title text-xl uppercase leading-tight tracking-wide sm:text-2xl">BizBize Riders</h1><p className="riders-head-subtitle text-xs text-[#c5d2e6]">{session ? 'Sürücü iletişimi ve kortejler' : 'Özel sürücü alanı'}</p></div>
@@ -777,16 +802,10 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         </section>}
         {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
           onAccept={()=>void callPeer(ringingCall.kind,ringingCall)} onReject={()=>void reject(ringingCall)} />}
-        {showPanel&&<section className="mb-3 rounded-2xl border border-[#8e4165] bg-[#101827] p-4" aria-label="Arama">
-          <h2 className="text-lg">{callPeerName||'Sürücü'} <span className="text-[#c5d2e6]">{callStatus}</span></h2>
-          {media.local&&<div className={showingCall?.kind==='video'?'my-2 grid grid-cols-2 overflow-hidden rounded-lg bg-black':'h-0 overflow-hidden'}><video ref={remoteMedia} autoPlay playsInline aria-label="Karşı taraf"/><video ref={localMedia} autoPlay muted playsInline aria-label="Kameran"/></div>}
-          <div className="mt-3 flex flex-wrap gap-2">
-          <button className="flex items-center gap-2 rounded-lg bg-red-900 px-4 py-2" disabled={connecting} onClick={()=>void hangUp()}>{buttonText(<PhoneOff size={17}/>,'Aramayı kapat')}</button>
-          {media.local&&<button type="button" aria-label={muted?'Mikrofonu aç':'Mikrofonu kapat'} aria-pressed={muted} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-3" onClick={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}>{muted?<MicOff size={17}/>:<Mic size={17}/>}<span>{muted?'Mikrofon kapalı':'Mikrofon açık'}</span></button>}
-          {media.local&&showingCall?.kind==='video'&&<button type="button" aria-label={cameraOff?'Kamerayı aç':'Kamerayı kapat'} aria-pressed={cameraOff} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-3" onClick={()=>{const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}>{cameraOff?<VideoOff size={17}/>:<Video size={17}/>}<span>{cameraOff?'Kamera kapalı':'Kamera açık'}</span></button>}
-          {media.remote&&<button className="flex items-center gap-2 rounded-lg border border-[#566987] px-3 py-2" onClick={()=>void remoteMedia.current?.play().catch(()=>{})}>{buttonText(<Volume2 size={17}/>,'Sesi aç')}</button>}
-          </div>
-        </section>}
+        {showPanel&&<PilotCallStage caller={callPeerName||'Sürücü'} status={callStatus} video={showingCall?.kind==='video'||connectingKind==='video'}
+          media={media} muted={muted} cameraOff={cameraOff} onEnd={()=>void hangUp()}
+          onMute={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}
+          onCamera={()=>{const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}/>}
         {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onNewChat={()=>setPickerOpen(true)} onSelect={openRider} onRecent={setRecentRiders}/>}
         {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#303c53] bg-[#101827]">
           <header className="riders-chat-head">
@@ -805,11 +824,11 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
               </div>
             </details>
           </header>
-          {peerLocation&&<aside className="flex flex-wrap items-center gap-2 border-b border-[#303c53] px-3 py-2" aria-label="Paylaşılan canlı konum">
-            <p className="min-w-0 flex-1 text-sm"><strong>{peer.name}</strong> · {stalePeerLocation?'Son konum (güncelleme bekleniyor)':'Canlı konum'}</p>
-            <PilotGoogleMapsLink latitude={peerLocation.latitude} longitude={peerLocation.longitude}/>
-          </aside>}
-          <div ref={messageList} className="riders-chat-log flex-1 space-y-2 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları">
+          {peerLocation&&<PilotSharedLiveLocation location={peerLocation} senderName={peer.name}
+            updatedAt={peerLocation.updatedAt} expiresAt={peerLocation.expiresAt} accuracy={peerLocation.accuracy}/>}
+          <div ref={messageList} className="riders-chat-log min-h-0 flex-1 overflow-y-auto px-3 py-3" role="log" aria-label="Sohbet mesajları"
+            onScroll={event=>{const el=event.currentTarget;stickToEnd.current=el.scrollHeight-el.clientHeight-el.scrollTop<72;}}>
+            <div className="space-y-2">
             {messages.length===0&&<p className="px-2 py-4 text-center text-sm text-[#c5d2e6]">Sohbeti bir mesajla başlat.</p>}
             {messages.map(message=>{
               const mine=message.senderId===session.user.id;
@@ -818,17 +837,24 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
               return <div key={message.id} className={`flex ${mine?'justify-end':'justify-start'}`}>
                 <PilotSwipeQuote data-read-message-id={mine?undefined:message.id} data-mine={mine} onQuote={reply} disabled={!!busy}
                   className="riders-message-bubble max-w-[85%] px-2.5 pb-0.5 pt-2">
-                  {message.replyTo&&<PilotQuote quote={message.replyTo} selfId={session.user.id} peerName={peer.name}/>}
+                  {message.replyTo&&<PilotQuote session={session} quote={message.replyTo} selfId={session.user.id} peerName={peer.name}/>}
                   {location?<PilotStaticLocation location={location}/>:attached?<PilotAttachment id={message.id} label={attached} session={session}/>:motoGif?<PilotMotoGif id={motoGif}/>:<p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
                   <PilotMessageTools message={message} mine={mine} clock={Number.isFinite(Date.parse(message.createdAt))?stamp.format(new Date(message.createdAt)):''}
                     onHide={()=>void hideMessage(message.id)} onReact={emoji=>void reactTo(message.id,emoji)} onReply={reply}/>
                 </PilotSwipeQuote>
               </div>;
             })}
-            <div ref={bottom}/>
+            </div>
           </div>
-          {locationPreview?.target===peerId&&<div className="flex flex-wrap items-center gap-2 border-t border-[#303c53] px-3 py-2"><p className="mr-auto text-sm">Şu anki konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p><button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#566987] px-3 text-sm">Vazgeç</button><button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target).then(sent=>{if(sent)setLocationPreview(null);});}} className="min-h-11 rounded-lg bg-[#a52e57] px-3 text-sm">Konumu gönder</button></div>}
-          {replyDraft?.peer===peerId&&<PilotReplyDraft message={replyDraft.message} selfId={session.user.id} peerName={peer.name} onCancel={()=>setReplyDraft(null)}/>}
+          {locationPreview?.target===peerId&&<div className="shrink-0 border-t border-[#303c53] px-3 py-2">
+            <p className="mb-2 text-xs">Konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p>
+            <PilotLocationMapPreview location={locationPreview.location} compact showLink={false}/>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#566987] px-2 text-sm">Vazgeç</button>
+              <button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target,false,replyDraft?.peer===preview.target?replyDraft.message.id:undefined).then(sent=>{if(sent){setLocationPreview(null);setReplyDraft(null);}});}} className="min-h-11 rounded-lg bg-[#a52e57] px-2 text-sm">Konumu gönder</button>
+            </div>
+          </div>}
+          {replyDraft?.peer===peerId&&<div key={replyDraft.message.id} className="riders-reply-entrance shrink-0"><PilotReplyDraft session={session} message={replyDraft.message} selfId={session.user.id} peerName={peer.name} onCancel={()=>setReplyDraft(null)}/></div>}
           <PilotChatComposer key={peer.id} draft={draft} onDraft={setDraft} onSubmit={send} busy={!!busy} toolsDisabled={!!showPanel||!!ringingCall}
             onMotoGif={async id=>{
               const target=peer.id;

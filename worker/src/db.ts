@@ -1,15 +1,19 @@
 import type {Invite} from './invites';
+import {decodePilotLocation} from '../../src/services/pilotLocation';
 export type Row=Record<string,any>;
 export interface Database { query(sql:string, values?:unknown[]):Promise<Row[]>; }
 
 const messageCols=`m.id,m.sender_id as "senderId",m.recipient_id as "recipientId",m.body as text,
   to_char(m.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
   nullif(m.read_by_recipient,false) as read,
+  case when q.body like '[Riders konumu] %' then left(q.body,80) end as "quoteLocationSource",
   case when q.id is not null then jsonb_build_object('id',q.id,'senderId',q.sender_id,'text',
     case when q.body like '[Riders konumu] %' then 'Konum'
       when q.body like '[Riders eki] %' then 'Ek dosya'
       when q.body like '[Riders GIF v1] %' then 'GIF'
-      else left(q.body,160) end) end as "replyTo"`;
+      else left(q.body,160) end) ||
+    case when qa.id is not null then jsonb_build_object('attachment',jsonb_build_object('label',qa.label,'mime',qa.media_type))
+      else '{}'::jsonb end end as "replyTo"`;
 // The authorization checks (ownership/peer) still apply independently of this visibility cutoff.
 export const directMessageVisible=(alias:string,viewer:string)=>`not exists (
  select 1 from riders.direct_chat_clears cut where cut.user_id=${viewer}
@@ -18,10 +22,13 @@ export const directMessageVisible=(alias:string,viewer:string)=>`not exists (
  select 1 from riders.direct_message_hides h where h.user_id=${viewer} and h.message_id=${alias}.id)`;
 const quoteJoin=(viewer:string)=>`left join riders.messages q on q.id=m.reply_to and
   ((q.sender_id=m.sender_id and q.recipient_id=m.recipient_id) or
-    (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id)) and ${directMessageVisible('q',viewer)}`;
+    (q.sender_id=m.recipient_id and q.recipient_id=m.sender_id)) and ${directMessageVisible('q',viewer)}
+  left join riders.direct_attachments qa on qa.id=q.id`;
 function presentMessage(row:Row){
-  const {read,reactions,replyTo,...base}=row;
-  return {...base,...(read?{read:true}:{}),...(reactions?.length?{reactions}:{}),...(replyTo?{replyTo}:{})};
+  const {read,reactions,replyTo,quoteLocationSource,...base}=row;
+  const location=typeof quoteLocationSource==='string'?decodePilotLocation(quoteLocationSource):null;
+  return {...base,...(read?{read:true}:{}),...(reactions?.length?{reactions}:{}),
+    ...(replyTo?{replyTo:location?{...replyTo,location}:replyTo}:{})};
 }
 const callCols=`id,caller_id as "callerId",callee_id as "calleeId",kind,
 case when (status='ringing' and expires_at<=now()) or (status='connected' and updated_at<=now()-interval '6 hours') then 'ended' else status end as status,

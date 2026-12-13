@@ -1,6 +1,7 @@
 import {DEFAULT_LIVE_LOCATION_MINUTES,LIVE_LOCATION_OPTIONS,type LiveLocationMinutes} from '../../shared/liveLocationDurations';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {ExternalLink,MapPin,Radio,Square} from 'lucide-react';
+import {PilotLocationMapPreview} from './PilotLocationMapPreview';
 
 export const LIVE_LOCATION_SECONDS = DEFAULT_LIVE_LOCATION_MINUTES * 60;
 const updateEveryMs=12000;
@@ -210,7 +211,7 @@ export function PilotLiveLocation({ref,compact=false,onActiveChange,onStart,onUp
           className={control}><Square size={15} aria-hidden="true"/>Paylaşımı durdur</button>
       </div>
       {state!=='locating'&&<p className="text-xs text-[#c5d2e6]">Kalan süre: {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>}
-      {point&&<PilotGoogleMapsLink latitude={point.latitude} longitude={point.longitude}/>}
+      {point&&<PilotLocationMapPreview location={point} mode="live" compact/>}
     </>}
     {state==='stopping'&&<p role="status" className="text-sm">Paylaşım durduruluyor…</p>}
     {notice&&<p role="status" className="text-xs text-[#c5d2e6]">{notice}</p>}

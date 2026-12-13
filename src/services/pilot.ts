@@ -1,7 +1,9 @@
 import type {DirectReaction} from '../../shared/directReactions';
+import type {PilotLocation} from './pilotLocation';
 export type Rider = { id: string; name: string };
 export type Session = { token: string; user: Rider };
-export type Message = { id: string; senderId: string; recipientId: string; text: string; createdAt: string; read?: boolean; reactions?: {emoji:DirectReaction;mine:boolean}[]; replyTo?: {id:string;senderId:string;text:string} };
+export type DirectReply = { id:string; senderId:string; text:string; attachment?:{label:string;mime:string}; location?:PilotLocation };
+export type Message = { id: string; senderId: string; recipientId: string; text: string; createdAt: string; read?: boolean; reactions?: {emoji:DirectReaction;mine:boolean}[]; replyTo?: DirectReply };
 export type Call = { id: string; callerId: string; calleeId: string; kind: 'audio' | 'video'; status: string; offer: RTCSessionDescriptionInit; answer?: RTCSessionDescriptionInit; createdAt: string };
 export type Signal = { id: string; senderId: string; candidate: RTCIceCandidateInit };
 
