@@ -4,7 +4,7 @@ import type {Message,Session} from '../services/pilot';
 import {attachmentLabel} from '../services/pilotAttachment';
 import {PilotAttachment} from './PilotAttachment';
 import {decodePilotLocation} from '../services/pilotLocation';
-import {PilotLocationMapPreview,validPilotPreviewPoint} from './PilotLocationMapPreview';
+import {validPilotPreviewPoint} from './PilotLocationMapPreview';
 
 export function pilotQuoteLabel(text:string){
  if(text.startsWith('[Riders konumu] '))return 'Konum';
@@ -18,7 +18,7 @@ export function PilotQuote({quote,selfId,peerName,session}:{quote:NonNullable<Me
    {quote.attachment&&session
      ? <div className="mt-1"><PilotAttachment id={quote.id} label={quote.attachment.label} mediaType={quote.attachment.mime} session={session} kind="quote"/></div>
      : quote.location&&validPilotPreviewPoint(quote.location)
-       ? <div className="mt-1"><PilotLocationMapPreview location={quote.location} compact showLink={false}/></div>
+       ? <p className="text-xs text-[#d3deef]">Paylaşılan konum</p>
        : <p className="line-clamp-2 break-words text-[#d3deef]">{quote.text}</p>}
  </blockquote>;
 }
@@ -29,7 +29,7 @@ export function PilotReplyDraft({message,selfId,peerName,onCancel,session}:{mess
    {attached&&session
      ? <div className="mt-1"><PilotAttachment id={message.id} label={attached} session={session} kind="quote"/></div>
      : location
-       ? <div className="mt-1"><PilotLocationMapPreview location={location} compact showLink={false}/></div>
+       ? <p className="text-xs text-[#d3deef]">Paylaşılan konum</p>
        : <p className="truncate text-xs text-[#d3deef]">{pilotQuoteLabel(message.text)}</p>}</div>
    <button type="button" onClick={onCancel} aria-label="Yanıtı kaldır" className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#566987]"><X size={15}/></button>
  </div>;

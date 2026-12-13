@@ -10,7 +10,7 @@ import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
 import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
 import { PilotBottomNav,type RiderView } from './components/PilotBottomNav';
-import { PilotLocationMapPreview, PilotSharedLiveLocation } from './components/PilotLocationMapPreview';
+import { PilotGoogleMapLink, PilotSharedLiveLocation } from './components/PilotLocationMapPreview';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
 import {usePilotReadReceipts} from './hooks/usePilotReadReceipts';
 import type {DirectReaction} from '../shared/directReactions';
@@ -872,7 +872,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
           </div>
           {locationPreview?.target===peerId&&<div className="shrink-0 border-t border-[#303c53] px-3 py-2">
             <p className="mb-2 text-xs">Konumun {peer.name} ile paylaşılacak. Canlı takip açılmaz.</p>
-            <PilotLocationMapPreview location={locationPreview.location} compact showLink={false}/>
+            <PilotGoogleMapLink location={locationPreview.location} compact/>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button type="button" onClick={()=>setLocationPreview(null)} className="min-h-11 rounded-lg border border-[#566987] px-2 text-sm">Vazgeç</button>
               <button type="button" disabled={!!busy} onClick={()=>{const preview=locationPreview;void sendText(encodePilotLocation(preview.location),preview.target,false,replyDraft?.peer===preview.target?replyDraft.message.id:undefined).then(sent=>{if(sent){setLocationPreview(null);setReplyDraft(null);}});}} className="min-h-11 rounded-lg bg-[#a52e57] px-2 text-sm">Konumu gönder</button>

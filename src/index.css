@@ -577,7 +577,7 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 .riders-garage-hero {display:flex;flex-direction:column;justify-content:center;min-height:15.75rem;padding:1.25rem clamp(.8rem,4vw,1.55rem);gap:.8rem;}
 .riders-garage-hero .riders-garage-body {min-height:6.85rem;}
 .riders-garage-hero .riders-garage-title {font-size:clamp(2.05rem,9.25vw,4.2rem);line-height:1.02;}
-.riders-garage-hero .riders-garage-footer {display:grid;margin-top:0;gap:.6rem;}
+.riders-garage-hero .riders-garage-footer {display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;margin-top:0;gap:.6rem;}
 .riders-garage-hero .riders-garage-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:0;}
 .riders-garage-hero .riders-garage-actions>button {min-height:3.35rem;min-width:0;padding:.45rem .25rem;gap:.32rem;font-size:clamp(.76rem,3.55vw,.94rem);}
 .riders-garage-hero .riders-garage-actions>button svg {flex:none;}

@@ -10,12 +10,19 @@ const staticPoint='41.01234,39.76543',livePoint='40.99876,39.77123';
   p.setDefaultTimeout(9000);
   const other='fixture-peer',mine='fixture-self',network=[];
   let ownMapLoad=0,expiry=null;
-  await p.addInitScript(({api,mine})=>{
+  await p.addInitScript(({api,mine,native})=>{
    localStorage.setItem('riders-pilot-session-v1',JSON.stringify({url:api,session:{token:'test-only',user:{id:mine,name:'Ada'}}}));
+   if(native){
+     window.CapacitorCustomPlatform={name:"android"};
+     window.Capacitor={getPlatform:()=> 'android',isNativePlatform:()=>true,
+       PluginHeaders:[{name:'RidersAndroid',methods:[{name:'openRoadMap',rtype:'promise'}]}],
+       nativePromise:async (_name,key,options)=>{if(key==='openRoadMap')window.openedRoadMap=options;return {};},
+       nativeCallback:()=> 'fixture'};
+   }
    window.geoReads=0;
    const noGPS=()=>{window.geoReads++;throw Error('Passive location viewing may not request GPS');};
    Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:noGPS,watchPosition:noGPS}});
-  },{api,mine});
+  },{api,mine,native:!!process.env.RIDERS_MAP_NATIVE});
   await p.route('**/*',r=>{
    const q=r.request(),u=new URL(q.url()),m=q.method();
    if(u.origin===new URL(base).origin){if(u.pathname==='/maps/tr-districts-v1.json.gz')ownMapLoad++;return r.continue();}
@@ -36,25 +43,33 @@ const staticPoint='41.01234,39.76543',livePoint='40.99876,39.77123';
   await p.getByRole('button',{name:'Yeni sohbet',exact:true}).click();
   await p.getByRole('dialog',{name:'Sürücü seç'}).getByRole('button',{name:'Deniz',exact:true}).click();
   const log=p.getByRole('log',{name:'Sohbet mesajları'}),card=log.getByLabel('Paylaşılan sabit konum');
-  await card.getByRole('img',{name:/Paylaşılan konum haritası/}).waitFor();
-  await card.locator('svg path[fill-rule=evenodd]').first().waitFor();
+  await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).waitFor();
+  assert.equal(await card.getByRole('img').count(),0);
   assert.equal(new URL(await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href')).searchParams.get('center'),staticPoint);
   const target=new URL(await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href'));
   assert.equal(target.pathname,'/maps/@');
   assert.equal(target.searchParams.get('map_action'),'map');
   assert.equal(target.searchParams.get('basemap'),'roadmap');
+  if(process.env.RIDERS_MAP_NATIVE){
+   assert.equal(await p.evaluate(()=>window.openedRoadMap),undefined);
+   await card.getByRole('link',{name:'Google Maps’te aç',exact:true}).click();
+   await p.waitForFunction(()=>window.openedRoadMap,{},{timeout:2500});
+   assert.deepEqual(await p.evaluate(()=>window.openedRoadMap),{latitude:41.01234,longitude:39.76543});
+   assert.equal(p.url(),base+'/','Android bridge must not replace the chat page');
+  }
+
   const live=p.getByRole('complementary',{name:'Paylaşılan canlı konum'});
-  await live.getByRole('img',{name:/Canlı konum haritası/}).waitFor();
+  await live.getByRole('link',{name:'Google Maps’te aç',exact:true}).waitFor();
   assert.equal(new URL(await live.getByRole('link',{name:'Google Maps’te aç',exact:true}).getAttribute('href')).searchParams.get('center'),livePoint);
   await live.getByText(/Deniz · .*güncellendi/).waitFor();
   assert((await live.boundingBox()).height<150,'Live map must not occupy a large slice of the small chat screen');
   assert.equal(await p.evaluate(()=>window.geoReads),0);
-  assert.equal(ownMapLoad,1,'Static and live previews share a single district download');
+  assert.equal(ownMapLoad,0,'Chat location cards must not load the separate district preview');
   assert(!network.some(url=>/tile\.|openstreetmap|maps\.googleapis|mapbox|geocoding|41\.01234|39\.76543|40\.99876|39\.77123/i.test(url)),JSON.stringify(network));
   assert.equal(await log.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   await live.waitFor({state:'hidden',timeout:9000});
   await card.waitFor();
   assert(!await p.locator('a[href*="40.99876"]').count(),'Expired exact coordinates must be absent from rendered links');
-  console.log('PASS: static and live map in 320px direct chat, shared local district asset, no GPS/external tile calls, exact link only until live expiry');
+  console.log('PASS: location cards use Google directly, no passive map requests, Android bridge on tap, live expiry');
  }finally{await b.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -1,3 +1,4 @@
+import {openNativePilotMap} from './PilotLocationMapPreview';
 import {isRidersAndroid} from '../services/androidPush';
 import {mapForPilotLocation} from '../services/pilotLocation';
 import {useCallback,useEffect,useId,useMemo,useRef,useState,type FormEvent} from 'react';
@@ -270,7 +271,7 @@ export function PilotConvoyMap({session,groupId,groupName,onClose}:{session:Sess
         {now-time(p.capturedAt)>=45000&&<span className="shrink-0 rounded bg-[#574029] px-1.5 py-0.5 text-[11px] text-[#ffe4b9]">Son konum</span>}
        </button></li>)}
       </ul>
-      {selectedPoint&&<a className={control} href={mapForPilotLocation(selectedPoint)} target={isRidersAndroid()?undefined:'_blank'}
+      {selectedPoint&&<a className={control} onClick={event=>openNativePilotMap(event,selectedPoint)} href={mapForPilotLocation(selectedPoint)} target={isRidersAndroid()?undefined:'_blank'}
         rel="noopener noreferrer" referrerPolicy="no-referrer">Seçili konumu Google Maps’te aç</a>}
       <p className="text-xs text-[#b6c9e1]">Kesik çizgi, bu ekran açıkken alınan son işaretleri bağlar; planlanan rota veya yol tarifi değildir.</p>
     </div>}

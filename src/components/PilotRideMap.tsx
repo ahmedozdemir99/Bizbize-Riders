@@ -1,3 +1,4 @@
+import {openNativePilotMap} from './PilotLocationMapPreview';
 import {isRidersAndroid} from '../services/androidPush';
 import {mapForPilotLocation} from '../services/pilotLocation';
 import {useEffect,useId,useRef,useState} from 'react';
@@ -121,7 +122,7 @@ export function PilotRideMap({loaded,meetingPoint,route,requestOpen=0}:Props) {
           </li>)}
         </ol>
         {maps&&<div className="space-y-1">
-          <a href={maps.href} target={isRidersAndroid()?undefined:"_blank"} rel="noopener noreferrer nofollow"
+          <a href={maps.href} onClick={event=>{if(point)openNativePilotMap(event,{latitude:point.lat,longitude:point.lon});}} target={isRidersAndroid()?undefined:"_blank"} rel="noopener noreferrer nofollow"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-2.5 text-sm text-[#cde8ff] hover:bg-[#213750]">
             {externalStop.meeting?'Google Maps’te buluşmayı aç':'Google Maps’te ilk durağı aç'}<ExternalLink size={15} aria-hidden="true"/>
           </a>

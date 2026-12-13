@@ -44,12 +44,12 @@ const pixel='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwM
    assert.equal(await document.getByRole('link',{name:'İndir'}).getAttribute('download'),'Rota.pdf');
    assert.deepEqual(hits,['private-photo','private-pdf'],'document source was requested only on tap');
    const map=page.getByRole('region',{name:'Map quote'});
-   await map.getByRole('img',{name:/Paylaşılan konum haritası/}).waitFor();
+   await map.getByText('Paylaşılan konum',{exact:true}).waitFor();
    assert.equal(await map.getByRole('link').count(),0);
    assert.deepEqual(external,[]);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.close();
   }
-  console.log('PASS: 320/390 mobile quote + draft photos auto-preview, coalesced auth, expand, PDF tap-only and offline static location.');
+  console.log('PASS: 320/390 mobile quote + draft photos auto-preview, coalesced auth, expand, PDF tap-only and compact static location quote.');
  } finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -32,6 +33,36 @@ public class RidersAndroidPlugin extends Plugin {
         return granted && NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
     }
     private JSObject permission() { return new JSObject().put("permission", allowed() ? "granted" : "denied"); }
+
+    @PluginMethod public void openRoadMap(PluginCall call) {
+        Activity activity=getActivity();
+        Double latitude=call.getDouble("latitude"), longitude=call.getDouble("longitude");
+        if (!(activity instanceof MainActivity) || latitude==null || longitude==null
+            || !Double.isFinite(latitude) || !Double.isFinite(longitude)
+            || Math.abs(latitude)>90 || Math.abs(longitude)>180) {
+            call.reject("Geçersiz harita konumu.");return;
+        }
+        String point=latitude+","+longitude;
+        activity.runOnUiThread(() -> {
+            try {
+                Intent map=new Intent(Intent.ACTION_VIEW,Uri.parse("geo:"+point+"?z=17"))
+                    .setPackage("com.google.android.apps.maps");
+                activity.startActivity(map);
+                call.resolve();
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                Uri roadMap=new Uri.Builder().scheme("https").authority("www.google.com").path("/maps/@")
+                    .appendQueryParameter("api","1").appendQueryParameter("map_action","map")
+                    .appendQueryParameter("center",point).appendQueryParameter("zoom","17")
+                    .appendQueryParameter("basemap","roadmap").build();
+                try {
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW,roadMap));
+                    call.resolve();
+                } catch (ActivityNotFoundException | SecurityException failed) {
+                    call.reject("Google Haritalar açılamadı.");
+                }
+            }
+        });
+    }
 
     @PluginMethod public void settings(PluginCall call) {
         RidersAlerts.channels(getContext());

@@ -32,7 +32,7 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert(hero&&hero.height>=250&&hero.height>left.height*2,'garage is the primary card');
   const actionBounds=await Promise.all(['Kortejler','Yeni sohbet'].map(name=>garage.getByRole('button',{name,exact:true}).boundingBox()));
   assert(actionBounds.every(box=>box&&box.height>=53)&&actionBounds[0].y===actionBounds[1].y
-    &&Math.abs(actionBounds[0].width-actionBounds[1].width)<2,'equal, prominent actions on one row');
+    &&Math.abs(actionBounds[0].width-actionBounds[1].width)<2&&actionBounds[0].width+actionBounds[1].width>hero.width*.8,'equal, prominent actions on one row');
 
   assert.equal(await garage.locator('.riders-garage-logo').count(),1);
   const silhouette=garage.locator('.riders-garage-watermark');

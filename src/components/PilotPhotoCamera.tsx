@@ -9,11 +9,12 @@ export function PilotPhotoCamera({onClose,onPhoto,maxBytes}:Props){
  const callbacks=useRef({onClose,onPhoto});
  callbacks.current={onClose,onPhoto};
  const active=useRef(false),stream=useRef<MediaStream|null>(null),capturing=useRef(false);
- const [ready,setReady]=useState(false),[taking,setTaking]=useState(false),[error,setError]=useState('');
+ const [ready,setReady]=useState(false),[taking,setTaking]=useState(false),[slow,setSlow]=useState(false),[error,setError]=useState('');
  useEffect(()=>{
    const modal=dialog.current;
    active.current=true;
    modal?.showModal();
+   const startup=window.setTimeout(()=>setSlow(true),6000);
    const closeOnHide=()=>{if(document.hidden&&stream.current)callbacks.current.onClose();};
    document.addEventListener('visibilitychange',closeOnHide);
    async function open(){
@@ -30,7 +31,12 @@ export function PilotPhotoCamera({onClose,onPhoto,maxBytes}:Props){
        },{once:true});
        video.current.srcObject=media;
        await video.current.play();
-       if(active.current&&video.current?.videoWidth)setReady(true);
+       const preview=video.current;
+       if(active.current&&preview?.videoWidth){
+         if(typeof preview.requestVideoFrameCallback==='function')preview.requestVideoFrameCallback(()=>{if(active.current&&stream.current?.active)setReady(true);});
+         else if(preview.readyState>=2)setReady(true);
+         else preview.addEventListener('loadeddata',()=>{if(active.current&&stream.current?.active)setReady(true);},{once:true});
+       }
      }catch(reason){
        if(!active.current)return;
        stop(stream.current);stream.current=null;setReady(false);
@@ -41,7 +47,7 @@ export function PilotPhotoCamera({onClose,onPhoto,maxBytes}:Props){
      }
    }
    void open();
-   return ()=>{active.current=false;modal?.close();stop(stream.current);stream.current=null;document.removeEventListener('visibilitychange',closeOnHide);};
+   return ()=>{active.current=false;window.clearTimeout(startup);modal?.close();stop(stream.current);stream.current=null;document.removeEventListener('visibilitychange',closeOnHide);};
  },[]);
  async function take(){
    const source=video.current;
@@ -67,17 +73,18 @@ export function PilotPhotoCamera({onClose,onPhoto,maxBytes}:Props){
    finally{capturing.current=false;if(active.current)setTaking(false);}
  }
  return <dialog ref={dialog} aria-label="Fotoğraf çek" onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}}
-   className="fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,30rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-3 text-white backdrop:bg-black/75">
+   className={'fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,30rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-3 text-white '+(ready||error||slow?'backdrop:bg-black/75':'opacity-0 backdrop:bg-transparent')}
+   aria-busy={!ready&&!error}>
    <header className="mb-2 flex items-center justify-between gap-2">
      <h2 className="font-semibold">Kamera</h2>
      <button type="button" aria-label="Kamerayı kapat" onClick={onClose} className="grid size-11 place-items-center rounded-lg border border-[#566987]"><X size={20}/></button>
    </header>
    <video ref={video} autoPlay playsInline muted aria-label="Kamera önizlemesi"
-     onLoadedData={()=>{if(stream.current?.active&&video.current?.videoWidth)setReady(true);}}
-     className="block max-h-[60dvh] min-h-32 w-full rounded-xl bg-black object-contain"/>
+     aria-hidden={!ready} poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Cpath fill='%23000' d='M0 0h1v1H0z'/%3E%3C/svg%3E"
+     className={ready?'block max-h-[60dvh] min-h-32 w-full rounded-xl bg-black object-contain':'absolute size-px opacity-0 pointer-events-none'}/>
    {(!ready||error)&&<p role="status" className="my-2 text-sm text-[#f4c9d8]">{error||'Kamera açılıyor…'}</p>}
-   <button type="button" disabled={!ready||taking} onClick={()=>void take()} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#a52e57] text-sm font-semibold disabled:opacity-50">
+   {ready&&<button type="button" disabled={taking} onClick={()=>void take()} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#a52e57] text-sm font-semibold disabled:opacity-50">
      <Camera size={19} aria-hidden="true"/>{taking?'Fotoğraf hazırlanıyor…':'Fotoğraf çek'}
-   </button>
+   </button>}
  </dialog>;
 }

@@ -14,6 +14,7 @@ const api='https://riders.example.invalid';
     navigator.mediaDevices.getUserMedia=async options=>{
       window.captures.push(options);
       if(window.deny){window.deny=false;throw new DOMException('Denied','NotAllowedError');}
+      if(window.delayCamera)await new Promise(resolve=>{window.allowCamera=resolve;});
       const media=await gum(options);
       window.tracks.push(...media.getTracks());
       return media;
@@ -48,6 +49,15 @@ const api='https://riders.example.invalid';
   };
   await open();
   await camera.getByText(/Kamera izni verilmedi/).waitFor();
+  await camera.getByRole('button',{name:'Kamerayı kapat'}).click();
+  await page.evaluate(()=>{window.delayCamera=true;});
+  await open();
+  await page.waitForFunction(()=>typeof window.allowCamera==='function');
+  assert.equal(await camera.evaluate(el=>getComputedStyle(el).opacity),'0');
+  assert.equal(await camera.getByRole('button',{name:'Fotoğraf çek',exact:true}).count(),0);
+  await page.evaluate(()=>{window.delayCamera=false;window.allowCamera();});
+  await camera.getByRole('button',{name:'Fotoğraf çek',exact:true}).waitFor();
+  assert.equal(await camera.evaluate(el=>getComputedStyle(el).opacity),'1');
   await camera.getByRole('button',{name:'Kamerayı kapat'}).click();
   const preview=page.getByRole('img',{name:'Çekilen fotoğraf önizlemesi'});
   for(let i=0;i<2;i++){
