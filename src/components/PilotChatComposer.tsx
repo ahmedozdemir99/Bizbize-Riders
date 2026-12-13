@@ -63,7 +63,7 @@ export function PilotChatComposer({draft,onDraft,onSubmit,busy,toolsDisabled,loc
 
   function pick(target:PilotMediaPicker) {
     // Release the modal's inert background synchronously and preserve this click's
-    // activation so browsers can open the file or camera picker.
+    // activation for the file picker. The camera opens as its own dialog.
     closeSheet();media.current?.chooseFile(target);
   }
   function insertEmoji(value:string) {

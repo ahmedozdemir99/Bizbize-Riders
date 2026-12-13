@@ -22,6 +22,11 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   const cockpit=p.getByRole('region',{name:'Sürüş araçları'});
   const speed=cockpit.getByRole('article',{name:'Hız ve mesafe'}),weather=cockpit.getByRole('article',{name:'Hava durumu'});
   await speed.getByText('GPS kapalı').waitFor();
+  const left=await speed.boundingBox(),right=await weather.boundingBox();
+  assert(left&&right&&left.y===right.y&&left.x+left.width<right.x,'widgets stay in one row');
+  assert(left.height<186&&right.height<186,'home widgets are small');
+  assert.equal(await cockpit.getByRole('heading',{name:'Sürüş araçları'}).count(),0);
+
   const garage=p.getByRole('region',{name:'Riders garajı'});
   assert.equal(await garage.locator('.riders-garage-logo').count(),1);
   const silhouette=garage.locator('.riders-garage-watermark');
@@ -51,6 +56,9 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   assert.deepEqual(await dock.getByRole('button').evaluateAll(paint),[burgundy,blue,burgundy,blue]);
   assert.deepEqual(await p.locator('.riders-head-controls>button').evaluateAll(paint),width<=375?[burgundy,blue,burgundy]:[burgundy,blue,burgundy,blue]);
   await dock.getByRole('button',{name:'Kokpit',exact:true}).click();
+  await cockpit.getByRole('heading',{name:'Sürüş araçları'}).waitFor();
+  assert(await speed.locator('.riders-speed-art').isVisible(),'full cockpit retains the gauge');
+
   assert.deepEqual(await dock.getByRole('button').evaluateAll(paint),[burgundy,blue,burgundy,blue]);
   assert.equal(await p.getByRole('region',{name:'Sürücü rehberi'}).count(),0);
   await dock.getByRole('button',{name:'Sohbetler',exact:true}).click();

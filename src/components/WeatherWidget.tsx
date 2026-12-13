@@ -51,7 +51,7 @@ const POPULAR_LOCATIONS = [
   { name: 'Muratpaşa, Antalya', lat: 36.8841, lng: 30.7056 },
 ];
 
-export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = ({manualGps=false,cockpit=false}) => {
+export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean; compact?:boolean}> = ({manualGps=false,cockpit=false,compact=false}) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -387,8 +387,12 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean}> = (
         <div className="riders-instrument-meter" aria-hidden="true"/>
         <div className="riders-dial-meta"><Wind size={14} aria-hidden="true"/><strong>{weather?weather.wind+' km/sa':'—'}</strong><span>Rüzgâr</span></div>
         <p className="riders-dial-status">{weather?weather.condition+' · '+weather.locationName:unavailable?'Veri alınamadı':loading?'Güncelleniyor…':'Konum seç'}</p>
-        <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>setIsLocationModalOpen(true)}><MapPin size={15} aria-hidden="true"/>Konumu seç</button>
-        {unavailable&&<button type="button" className="riders-retry-weather" onClick={()=>void fetchWeather(true)} disabled={isRefreshing}>Tekrar dene</button>}
+        <div className={compact&&unavailable?'riders-home-weather-actions':'contents'}>
+          <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>setIsLocationModalOpen(true)}><MapPin size={15} aria-hidden="true"/>Konumu seç</button>
+          {compact&&unavailable&&<button type="button" className="riders-home-weather-retry" aria-label="Hava durumunu yeniden dene" title="Hava durumunu yeniden dene"
+            onClick={()=>void fetchWeather(true)} disabled={isRefreshing}><RefreshCw size={14} aria-hidden="true"/></button>}
+        </div>
+        {unavailable&&!compact&&<button type="button" className="riders-retry-weather" onClick={()=>void fetchWeather(true)} disabled={isRefreshing}>Tekrar dene</button>}
       </article>:weather&&<>
       {/* Main Weather Card */}
       <div className="bg-gradient-to-r from-zinc-900/95 via-zinc-900/85 to-zinc-950/95 p-2.5 rounded-2xl border border-zinc-800/90 shadow-xl space-y-2 backdrop-blur-md">

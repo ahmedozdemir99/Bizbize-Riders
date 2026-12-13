@@ -1,3 +1,4 @@
+import {PilotPhotoCamera} from './PilotPhotoCamera';
 import {useEffect,useImperativeHandle,useRef,useState,type ChangeEvent,type Ref} from 'react';
 import {FileUp,Mic,Send,Square,X} from 'lucide-react';
 
@@ -33,17 +34,18 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
   const timers=useRef<{clock?:number;end?:number}>({});
   const picker=useRef<HTMLInputElement>(null);
   const gallery=useRef<HTMLInputElement>(null);
-  const camera=useRef<HTMLInputElement>(null);
+  const [cameraOpen,setCameraOpen]=useState(false);
   const allowed=accept.split(',').map(type=>type.trim()).filter(Boolean);
   const galleryTypes=allowed.filter(type=>type.startsWith('image/')||type.startsWith('video/')).join(',');
-  const cameraTypes=allowed.filter(type=>type.startsWith('image/')&&!type.endsWith('/gif')).join(',');
   const canRecord=pilotVoiceAvailable();
-  const active=state!=='ready'||!!draft;
+  const active=state!=='ready'||!!draft||cameraOpen;
   useEffect(()=>{onActiveChange?.(active);},[active,onActiveChange]);
+  useEffect(()=>{if(disabled)setCameraOpen(false);},[disabled]);
   useImperativeHandle(ref,()=>({
     chooseFile(mode='document'){
       if(disabled||active)return;
-      (mode==='gallery'?gallery:mode==='camera'?camera:picker).current?.click();
+      if(mode==='camera'){setError('');setCameraOpen(true);return;}
+      (mode==='gallery'?gallery:picker).current?.click();
     },
     startVoice(){void start();},
   }));
@@ -79,7 +81,7 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
     };
   },[]);
   async function start(){
-    if(!canRecord||disabled||state!=='ready'||draft||current.current||requesting.current||sending.current)return;
+    if(!canRecord||disabled||cameraOpen||state!=='ready'||draft||current.current||requesting.current||sending.current)return;
     const key=++epoch.current;requesting.current=true;setState('permission');setError('');setElapsed(0);
     let stream:MediaStream|undefined;
     try{
@@ -147,10 +149,13 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
   return <>
     {compact&&<>
       <input ref={gallery} type="file" hidden aria-label="Galeriden seç" disabled={disabled} accept={galleryTypes||'image/*,video/*'} onChange={choose}/>
-      <input ref={camera} type="file" hidden aria-label="Arka kamerayı aç" disabled={disabled} accept={cameraTypes||'image/*'} capture="environment" onChange={choose}/>
       <input ref={picker} type="file" hidden aria-label="Belge seç" disabled={disabled} accept={accept} onChange={choose}/>
     </>}
-    {(!compact||active||error)&&<div className="shrink-0 space-y-2 border-t border-zinc-800 px-2 py-2">
+    {cameraOpen&&!disabled&&<PilotPhotoCamera maxBytes={maxBytes} onClose={()=>setCameraOpen(false)} onPhoto={file=>{
+      clearPreview();const url=URL.createObjectURL(file);preview.current=url;
+      setDraft({file,voice:false,preview:url});setCameraOpen(false);setError('');
+    }}/>}
+    {(!compact||(active&&!cameraOpen)||error)&&<div className="shrink-0 space-y-2 border-t border-zinc-800 px-2 py-2">
     {!compact&&state==='ready'&&!draft&&<div className="flex flex-wrap gap-2">
       <label className={button+' cursor-pointer focus-within:outline-2 focus-within:outline-offset-2'}>
         <FileUp size={17} aria-hidden="true"/>Dosya seç
@@ -169,10 +174,11 @@ export function PilotMediaComposer({ref,compact=false,onActiveChange,onSend,disa
     </div>}
     {draft&&<section aria-label="Gönderim önizlemesi" className="space-y-2 rounded-xl border border-zinc-700 p-3">
       <p className="break-words text-sm">{draft.voice?'Ses kaydı':draft.file.name}</p>
-      {draft.preview&&<audio controls className="block w-full" src={draft.preview} aria-label="Ses kaydını dinle"/>}
+      {draft.preview&&(draft.voice?<audio controls className="block w-full" src={draft.preview} aria-label="Ses kaydını dinle"/>:
+        <img src={draft.preview} className="max-h-[28dvh] w-full rounded-lg object-contain" alt="Çekilen fotoğraf önizlemesi"/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={disabled||state==='sending'} onClick={()=>void confirmSend()} className={accent}>
-          <Send size={16} aria-hidden="true"/>{state==='sending'?'Gönderiliyor…':draft.voice?'Ses kaydını gönder':'Dosyayı gönder'}
+          <Send size={16} aria-hidden="true"/>{state==='sending'?'Gönderiliyor…':draft.voice?'Ses kaydını gönder':draft.preview?'Fotoğrafı gönder':'Dosyayı gönder'}
         </button>
         <button type="button" disabled={state==='sending'} onClick={()=>{clearPreview();setDraft(null);setError('');}} className={button}>
           <X size={16} aria-hidden="true"/>Vazgeç

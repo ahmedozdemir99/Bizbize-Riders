@@ -61,7 +61,7 @@ const id='call_direct_fixture_01';
     await page.evaluate(()=>window.fakeNativeWake());
    }
    await page.waitForFunction(()=>window.capture&&window.audioStarted);
-   assert.equal(await page.evaluate(()=>window.capture.video),kind==='video');
+   assert.deepEqual(await page.evaluate(()=>window.capture.video),kind==='video'?{facingMode:{ideal:'user'}}:false);
    assert.equal(await page.evaluate(()=>window.capture.audio.echoCancellation.ideal),true);
    await accepted;
    assert.equal(patched,1);

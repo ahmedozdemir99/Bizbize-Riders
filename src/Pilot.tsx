@@ -897,7 +897,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
             }}/>
         </section>}
         <div className="mt-3" hidden={!!peer||homeView==='chats'}>
-          <PilotRideTools onDraft={text=>{
+          <PilotRideTools compact={homeView==='garage'} onDraft={text=>{
             setRideSummaryDraft(text);
             setNotice('Sürüş özeti hazır. Taslak olarak açmak için bir sürücü seç.');
           }}/>

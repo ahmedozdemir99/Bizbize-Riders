@@ -46,7 +46,6 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
   const mutationRef=useRef(0);
   const activeRef=useRef('');
   const bottom=useRef<HTMLDivElement>(null);
-  const quickMessages=useRef<HTMLDetailsElement>(null);
   const motoPicker=useRef<HTMLDetailsElement>(null);
   const roadAlertDetails=useRef<HTMLDetailsElement>(null);
   const groupMessageField=useRef<HTMLInputElement>(null);
@@ -311,7 +310,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
     <div className="space-y-3 p-3">
       {notice&&<p className="rounded-lg border border-[#566987] bg-[#17243a] p-2 text-sm text-[#edf3ff]" role="status">{notice}</p>}
       {group?<div key={'group:'+group.id} className="space-y-3">
-        <PilotRideMeetup key={group.id} groupId={group.id} owner={group.owner} session={session}/>
+        <PilotRideMeetup groupId={group.id} owner={group.owner} session={session}/>
         <button type="button" onClick={()=>setMapOpen(true)} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[#72a4b2] bg-[#1b3d4b] px-3 text-sm font-semibold"><Route size={18}/> Canlı kortej haritası</button>
         {mapOpen&&<PilotConvoyMap session={session} groupId={group.id} groupName={group.name} onClose={()=>setMapOpen(false)}/>}
         <button type="button" onClick={toggleManage} aria-expanded={manage} className="rounded-lg border border-[#566987] px-3 py-2 text-sm">{group.owner?'Korteji yönet':'Kortej üyeleri ve ayarlar'}</button>
@@ -369,15 +368,9 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
             </PilotSwipeQuote>;
           })}<div ref={bottom}/>
         </div>
-        <details key={group.id} ref={quickMessages} className="rounded-lg border border-[#36465e] px-2">
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#c5d2e6] [&::-webkit-details-marker]:hidden">
-            <Route size={16} className="text-[#a5d4ff]" aria-hidden="true"/> Hazır mesajlar
-          </summary>
-          <div className="pb-2"><PilotRideQuickMessages draft={draft} disabled={busy} onChoose={next=>{
-            setDraft(next);if(quickMessages.current)quickMessages.current.open=false;
-            groupMessageField.current?.focus();
-          }}/></div>
-        </details>
+        <PilotRideQuickMessages draft={draft} disabled={busy} onChoose={next=>{
+          setDraft(next);groupMessageField.current?.focus();
+        }}/>
         <details key={'alerts:'+group.id} ref={roadAlertDetails} className="rounded-lg border border-[#836449] px-2">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#ffe0a4] [&::-webkit-details-marker]:hidden">
             <AlertTriangle size={16} aria-hidden="true"/> Hazır yol uyarıları
@@ -390,7 +383,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
             </button>)}
           </div>
         </details>
-        <PilotConvoyVideo key={group.id} groupId={group.id} groupName={group.name} session={session} disabled={busy}/>
+        <PilotConvoyVideo groupId={group.id} groupName={group.name} session={session} disabled={busy}/>
         {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Vınvın · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapOpen(true)} onAlert={prepareRoadAlert}/>}
         {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>

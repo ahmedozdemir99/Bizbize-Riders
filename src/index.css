@@ -571,3 +571,19 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 }
 .riders-call-stage video {max-height:48dvh;}
 .riders-call-minimized {flex-shrink:0;}
+
+
+/* Keep both home widgets in one row without the full cockpit surround. */
+.riders-home-dials .riders-dial-grid {gap:.5rem;}
+.riders-home-dials .riders-dial-card {gap:.25rem;padding:.55rem;border-radius:.84rem;background:linear-gradient(150deg,#1a2538,#121927);box-shadow:none;}
+.riders-home-dials .riders-dial-head svg {width:15px;height:15px;}
+.riders-home-dials .riders-speed-art,.riders-home-dials .riders-instrument-meter {display:none;}
+.riders-home-dials .riders-speed-display {display:block;min-height:0;margin:0;}
+.riders-home-dials .riders-speed-display .riders-dial-number {position:static;transform:none;padding:.1rem 0;background:none;gap:.35rem;}
+.riders-home-dials .riders-speed-display .riders-dial-number strong {font-size:1.75rem;}
+.riders-home-dials .riders-dial-status {min-height:1rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.riders-home-dials .riders-dial-button {background:transparent;}
+.riders-home-weather-actions {display:flex;gap:.2rem;margin-top:auto;}
+.riders-home-weather-actions .riders-dial-button {flex:1;min-width:0;line-height:1.15;}
+.riders-home-weather-actions .riders-dial-button svg {display:none;}
+.riders-home-weather-retry {display:grid;place-items:center;min-width:44px;min-height:44px;color:#b4d1f4;border:1px solid #304060;border-radius:.58rem;}
