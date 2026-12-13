@@ -760,8 +760,8 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     {cameraNote&&<p role="status">{cameraNote}</p>}
   </main>;
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
-  return <main ref={chatViewport} className={'riders-pilot-skin riders-safe-shell overflow-x-hidden text-zinc-100 '+(peer?'riders-chat-viewport':'min-h-dvh')}>
-    <div className={`mx-auto flex max-w-2xl flex-col ${peer?'riders-chat-frame':'min-h-dvh p-3 sm:p-6'} ${session&&!peer?'riders-dock-space':''}`}>
+  return <main ref={chatViewport} className={'riders-pilot-skin riders-safe-shell overflow-x-hidden text-zinc-100 '+(peer?'riders-chat-viewport':'riders-page-viewport')}>
+    <div className={`mx-auto flex max-w-2xl flex-col ${peer?'riders-chat-frame':'w-full flex-1 p-3 sm:p-6'} ${session&&!peer?'riders-dock-space':''}`}>
       {!peer&&<header className="riders-pilot-header flex items-center gap-2 rounded-2xl border border-[#303c53] px-3 py-2.5 sm:gap-3 sm:px-4">
         <RidersEngraving kind="flame"/>
         {session?<button type="button" aria-label="Garaja dön" className="shrink-0 rounded-xl" onClick={()=>navigate('garage')}><BrandLogo className="h-11 w-11 rounded-xl"/></button>:<BrandLogo className="h-11 w-11 shrink-0 rounded-xl"/>}

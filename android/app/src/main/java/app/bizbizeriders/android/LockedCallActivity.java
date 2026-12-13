@@ -49,6 +49,7 @@ public final class LockedCallActivity extends BridgeActivity {
         super.onCreate(null);
         if(!valid||bridge==null){finishLockedCall();return;}
         WebView web=bridge.getWebView();
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         TextView loading=new TextView(this);loading.setText("BizBize Riders\nArama açılıyor…");
         loading.setGravity(Gravity.CENTER);loading.setTextSize(20);
