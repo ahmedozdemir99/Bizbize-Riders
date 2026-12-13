@@ -28,7 +28,12 @@ final class RidersAlerts {
         calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
         manager.createNotificationChannel(calls);
-        manager.createNotificationChannel(new NotificationChannel(MESSAGES,"Mesajlar",NotificationManager.IMPORTANCE_DEFAULT));
+        // First install: visible heads-up/message alert. Keep the same ID so
+        // Android retains existing muted/channel and lock-screen preferences.
+        NotificationChannel messages=new NotificationChannel(MESSAGES,"Mesajlar",NotificationManager.IMPORTANCE_HIGH);
+        messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        messages.enableVibration(true);
+        manager.createNotificationChannel(messages);
     }
     static boolean enabled(Context context) {
         return context.getSharedPreferences(PREFS,0).getBoolean("enabled",false)
@@ -84,9 +89,17 @@ final class RidersAlerts {
                     .setContentText("Test bildirimi bu telefona ulaştı.").setAutoCancel(true).build());
             } else if ("message".equals(type)&&chatId(data.get("chatId"))) {
                 String chat=data.get("chatId");
+                // The lock screen can show a generic alert, never sender name
+                // or message content. The phone's notification settings win.
+                String preview="Yeni mesajınız var.";
+                Notification publicAlert=new NotificationCompat.Builder(context,MESSAGES)
+                    .setSmallIcon(R.drawable.ic_riders_status).setContentTitle("BizBize Riders")
+                    .setContentText(preview).build();
                 manager.notify(chat,MESSAGE,new NotificationCompat.Builder(context,MESSAGES)
                     .setSmallIcon(R.drawable.ic_riders_status).setContentTitle("BizBize Riders")
-                    .setContentText("Yeni mesajınız var.").setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setContentText(preview).setStyle(new NotificationCompat.BigTextStyle().bigText(preview))
+                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicAlert)
                     .setContentIntent(action(context,"message",chat,0)).setAutoCancel(true).build());
             }
         } catch (SecurityException ignored) { /* Android permission changed concurrently. */ }

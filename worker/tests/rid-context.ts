@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {findRidCities,parseRidKgm} from '../src/ridSources';
-import {ridCities} from '../src/ridCities';
+import {provinceCenters,ridCities} from '../src/ridCities';
 import {loadRidContext} from '../src/ridContext';
 import {createRidGeminiLoader} from '../src/ridGemini';
 const start=Math.floor(Date.now()/3600000)*3600;
@@ -11,6 +11,7 @@ const asked:string[]=[];
 const dayStamp=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric'}).format(Date.now());
 const bulletin=`<h2>Yol Durum Bülteni</h2><h5>${dayStamp}</h5><table><tr><th>1</th><td>Trabzon-Rize İl Sın.-İyidere yolunun 4. km’sinde ulaşım Rize yönünde tek şeritten kontrollü sağlanmaktadır.</td></tr><tr><th>2</th><td>Bolu-Mengen yolunda çalışma var.</td></tr></table>`;
 assert.equal(ridCities.length,81);
+assert.equal(Object.keys(provinceCenters).length,81);
 assert.equal(new Set(ridCities.map(row=>row[1])).size,81);
 for(const [name] of ridCities)assert.equal(findRidCities(name)[0]?.[0],name);
 assert.equal(parseRidKgm(bulletin.replace(dayStamp,'01.01.2020'),['Trabzon','Rize']),null);
@@ -27,7 +28,7 @@ try {
    return Response.json({results:loc?[{...loc,country_code:'TR',admin1:loc.name}]:[{name:'Different town',latitude:41,longitude:39,country_code:'TR'}]});
   }
   if(url.host==='routing.openstreetmap.de'){
-   assert.match(url.pathname,/39\.72500,41\.00500;40\.51700,41\.02500/);
+   assert(url.pathname.endsWith([provinceCenters.Trabzon,provinceCenters.Rize].map(([lat,lon])=>lon.toFixed(5)+','+lat.toFixed(5)).join(';')));
    return Response.json({code:'Ok',routes:[{geometry:{coordinates:[[39.725,41.005],[40.10,41.017],[40.517,41.025]]},distance:78000,duration:3600}]});
   }
   if(url.host==='www.kgm.gov.tr')return new Response(bulletin);

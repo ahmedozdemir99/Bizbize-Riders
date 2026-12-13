@@ -41,9 +41,9 @@ function interpolate(line:Pair[],cumulative:number[],target:number):Pair{
  const part=(target-cumulative[i-1])/(cumulative[i]-cumulative[i-1]||1);
  return [line[i-1][0]+part*(line[i][0]-line[i-1][0]),line[i-1][1]+part*(line[i][1]-line[i-1][1])];
 }
-export async function getRouteForecast(inputs:string[], start:number, signal:AbortSignal, options:{strictPlaces?:boolean;sampleOnly?:boolean}={}):Promise<RouteForecast>{
+export async function getRouteForecast(inputs:string[], start:number, signal:AbortSignal, options:{strictPlaces?:boolean;sampleOnly?:boolean;lookup?:(name:string)=>RoutePoint|undefined}={}):Promise<RouteForecast>{
  if(inputs.length<2||inputs.length>3||inputs.some(p=>p.trim().length<2||p.length>70)) throw new Error('Başlangıç ve varış için il veya ilçe gir.');
- const points=await Promise.all(inputs.map(input=>place(input,signal,options.strictPlaces)));
+ const points=await Promise.all(inputs.map(input=>options.lookup?.(input)??place(input,signal,options.strictPlaces)));
  const coordinates=points.map(p=>p.lon.toFixed(5)+','+p.lat.toFixed(5)).join(';');
  // The FOSSGIS public instance asks each client to stay under one request per second.
  const wait=Math.max(0,1100-(Date.now()-lastRouteRequest));
@@ -146,8 +146,8 @@ export function assessRideWeather(r:RouteReading):RideWeatherRisk{
  return{level:incomplete?'unknown':'favorable',reasons:[],incomplete};
 }
 
-export async function getPlaceWeatherWindow(input:string,times:number[],signal:AbortSignal,strictPlace=false):Promise<RouteReading[]>{
- const point=await place(input,signal,strictPlace);
+export async function getPlaceWeatherWindow(input:string,times:number[],signal:AbortSignal,strictPlace=false,publicPoint?:RoutePoint):Promise<RouteReading[]>{
+ const point=publicPoint??await place(input,signal,strictPlace);
  const hourly='temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code';
  const query=new URLSearchParams({latitude:String(point.lat),longitude:String(point.lon),hourly,timezone:'GMT',timeformat:'unixtime',forecast_days:'3'});
  const data=(await get(FORECAST+'?'+query,signal))?.hourly as Record<string,unknown[]>|undefined;
@@ -162,6 +162,6 @@ export async function getPlaceWeatherWindow(input:string,times:number[],signal:A
  return readings;
 }
 
-export async function getPlaceWeather(input:string,at:number,signal:AbortSignal,strictPlace=false):Promise<RouteReading>{
- return (await getPlaceWeatherWindow(input,[at],signal,strictPlace))[0];
+export async function getPlaceWeather(input:string,at:number,signal:AbortSignal,strictPlace=false,publicPoint?:RoutePoint):Promise<RouteReading>{
+ return (await getPlaceWeatherWindow(input,[at],signal,strictPlace,publicPoint))[0];
 }

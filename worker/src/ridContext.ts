@@ -2,10 +2,17 @@ import {identifyKaskIntent,kaskPlaceAnswer} from '../../src/services/kask';
 import {assessRideWeather,getPlaceWeather,getPlaceWeatherWindow,getRouteForecast,weatherLabel,type RouteReading} from '../../src/services/routeWeather';
 import {inferRidTopic,ridGuideAnswer} from '../../src/services/ridGuide';
 import {findRidCities,loadRidCityGuide,loadRidKgm} from './ridSources';
+import {provinceCenters} from './ridCities';
+const findProvince=(value:string)=>{
+ const name=Object.keys(provinceCenters).find(city=>fold(city)===fold(value.trim()));
+ if(!name)return undefined;
+ const [lat,lon]=provinceCenters[name];
+ return {lat,lon,name};
+};
 
 const kgm='KGM Yol Bilgileri: https://yol.kgm.gov.tr/ · Alo 159.';
 const limits='Canlı trafik, yol kapanması ve yol yüzeyi kontrol edilmedi.';
-const meteo='Kaynak: Open-Meteo (https://open-meteo.com/), saatlik model tahmini; resmî uyarı veya yol gözlemi değil.';
+const meteo='Kaynak: Open-Meteo (https://open-meteo.com/), saatlik model tahmini; il merkezleri GeoNames. Resmî uyarı veya yol gözlemi değil.';
 const when=new Intl.DateTimeFormat('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
 const riskLabels={avoid:'yüksek risk, ertelemeyi düşün',caution:'dikkat',unknown:'veri eksik',favorable:'tahminde belirgin hava riski saptanmadı'} as const;
 const fold=(value:string)=>value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
@@ -41,7 +48,7 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
   try{
    if(intent.type==='route'){
     const [forecast,bulletin]=await Promise.all([
-     getRouteForecast(names,intent.at,signal,{strictPlaces:true,sampleOnly:true}).catch(()=>null),
+     getRouteForecast(names,intent.at,signal,{strictPlaces:true,sampleOnly:true,lookup:findProvince}).catch(()=>null),
      names.length===2?loadRidKgm(names,signal):Promise.resolve(null),
     ]);
     const routeNote=forecast?'OpenStreetMap sürüş rotası: '+Math.round(forecast.distanceKm)+' km, yaklaşık '+forecast.durationMinutes+
@@ -52,7 +59,7 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
     const start=localDateStart(intent.at);
     const now=Math.floor(Date.now()/3600000)*3600000;
     const hours=[...Array(24).keys()].map(h=>start+h*3600000).filter(t=>t>=now);
-    const all=await getPlaceWeatherWindow(intent.place,hours,signal,true);
+    const all=await getPlaceWeatherWindow(intent.place,hours,signal,true,findProvince(intent.place));
     // Keep regular anchor hours plus the worst observed risk/strongest gusts.
     const sampled=new Set([all[0].at,all[all.length-1].at,...all.filter((_r,i)=>i%4===0).map(r=>r.at)]);
     const notable=[...all].sort((a,b)=>(b.rainChance??0)-(a.rainChance??0))[0];
@@ -60,7 +67,7 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
     sampled.add(notable.at);sampled.add(gust.at);
     return meteo+' Aşağıdaki seçili saatler; sabit saatler ile en yüksek yağış olasılığı ve hamle saatleri. '+limits+'\n'+all.filter(r=>sampled.has(r.at)).map(routeRow).join('\n');
    }
-   const reading=await getPlaceWeather(intent.place,intent.at,signal,true);
+   const reading=await getPlaceWeather(intent.place,intent.at,signal,true,findProvince(intent.place));
    return kaskPlaceAnswer({...reading,name:cleanLabel(reading.name)})+' '+meteo+' '+limits+' '+
       (intent.type==='destination'?'Bu yalnızca varış yerinin tahmini. Tam rota için çıkış ilçesini sor. ':'')+kgm;
   }catch{
