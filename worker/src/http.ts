@@ -3,7 +3,7 @@ import {groupVoiceRequest,groupVoiceJsonSize} from './groupVoice';
 import {groupLiveMapRequest} from './groupLiveMap';
 import {groupVideo,groupVideoRoute} from './groupVideo';
 import {issuePairCode,redeemPairCode} from './devicePairing';
-import {commandPortalOrigin,commandUpcoming,commandLink,issueCommandLink,linkedUpcoming,unlinkCommand} from './commandLink';
+import {commandPortalOrigin,commandUpcoming,commandLink} from './commandLink';
 import {directInbox,recentRiders} from './inbox';
 import {isDirectReaction} from '../../shared/directReactions';
 import {liveLocationRequest} from './liveLocation';
@@ -77,6 +77,8 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
     const send=(data:unknown,code=200)=>new Response(JSON.stringify(data),{status:code,headers});
     if(origin&&!allowedOrigin)return send({error:'origin_not_allowed'},403);
     if(method==='OPTIONS'&&path.startsWith('/v1/'))return new Response(null,{status:204,headers});
+    // Do not issue, exchange, or read old Komuta tokens, even from old installed versions.
+    if(path===commandUpcoming||path===commandLink)return send({error:'command_integration_disabled'},410);
     try {
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
@@ -113,12 +115,6 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       if(!path.startsWith('/v1/'))return send({error:'not_found'},404);
       const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
       const tokenHash=tokenFormat.test(bearer)?await hash(bearer):null;
-      if(path===commandUpcoming&&['GET','DELETE'].includes(method)){
-        if(!tokenHash)return send({error:'authentication_required'},401);
-        if(method==='DELETE'){await unlinkCommand(db,tokenHash,'token');return send({ok:true});}
-        const upcoming=await linkedUpcoming(db,tokenHash);
-        return upcoming?send({startsAt:upcoming.startsAt??null}):send({error:'authentication_required'},401);
-      }
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
@@ -136,14 +132,6 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         if(!await dbCalls.rateLimit(db,'rid-news:'+uid,12))return send({error:'rate_limited'},429);
         const headlines=await news(section);
         return headlines?send({headlines}):send({error:'rid_news_unavailable'},503);
-      }
-      if(path===commandLink&&['POST','DELETE'].includes(method)){
-        if(method==='DELETE'){await unlinkCommand(db,uid,'user');return send({ok:true});}
-        if(user.smoke_group)return send({error:'command_link_unavailable'},403);
-        if(!await dbCalls.rateLimit(db,'command-link:'+uid,6))return send({error:'rate_limited'},429);
-        const token=hex(crypto.getRandomValues(new Uint8Array(32)));
-        const issued=await issueCommandLink(db,uid,await hash(token));
-        return issued?send({token},201):send({error:'command_link_unavailable'},409);
       }
       if(path==='/v1/rid/gemini'){
         if(method==='GET')return send({enabled:!!gemini&&!user.smoke_group});

@@ -3,7 +3,7 @@ import type { NotificationIntent } from './notifications';
 
 export type AndroidIntent = NotificationIntent & { action?: 'open' | 'reject' | 'accept'; expiresAt?: number; history?: boolean; caller?:string };
 interface RidersAndroidPlugin {
-  settings(): Promise<{ permission: 'granted' | 'denied'; configured: boolean; fullScreen: boolean }>;
+  settings(): Promise<{ permission: 'granted' | 'denied'; configured: boolean; fullScreen: boolean; enabled?: boolean }>;
   requestPermission(): Promise<{ permission: 'granted' | 'denied' }>;
   requestCallScreen(): Promise<void>;
   listenVinvin(): Promise<{transcript:string}>;

@@ -6,7 +6,6 @@ import {PilotSwipeQuote} from './components/PilotSwipeQuote';
 import {PilotKask} from './components/PilotKask';
 import {PilotMotoGif} from './components/PilotMotoPicker';
 import {encodeMotoGif,parseMotoGif} from './services/pilotMotoGif';
-import {PilotCommandLink} from './components/PilotCommandLink';
 import { PilotBottomNav,type RiderView } from './components/PilotBottomNav';
 import { PilotGoogleMapsLink } from './components/PilotLiveLocation';
 import {PilotMessageTools,PilotQuote,PilotReplyDraft} from './components/PilotDirectMessageExtras';
@@ -29,7 +28,7 @@ import { PilotRideGroups,type PilotGroupRidHandle } from './components/PilotRide
 import { PilotCallHistory } from './components/PilotCallHistory';
 import { BrandLogo } from './components/BrandLogo';
 import { api, callPath, isDesktopWeb, isInstalled, isLiveInvite, otherRider, peerQuery, PilotError, readPilotSession, takePilotInvite, writePilotSession, type Call, type Message, type Rider, type Session, type Signal } from './services/pilot';
-import { disablePilotPush, enablePilotPush, testPilotPush } from './services/pilotPush';
+import { disablePilotPush, enablePilotPush, readPilotPushEnabled, testPilotPush } from './services/pilotPush';
 import {createPilotTurnLookup} from './services/pilotTurn';
 import { isRidersAndroid, isRidersAndroidBuild, ridersAndroid, type AndroidIntent } from './services/androidPush';
 
@@ -125,6 +124,17 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const [notice,setNotice] = useState('');
   const [online,setOnline] = useState<boolean | null>(null);
   const [pushOpen,setPushOpen] = useState(false);
+  const [pushEnabled,setPushEnabled]=useState<boolean|null>(null);
+  useEffect(()=>{
+    if(!pushOpen||!session)return;
+    let current=true;
+    setPushEnabled(null);
+    const refresh=()=>{void readPilotPushEnabled().then(value=>{if(current)setPushEnabled(value);});};
+    refresh();
+    const onVisible=()=>{if(!document.hidden)refresh();};
+    document.addEventListener('visibilitychange',onVisible);
+    return()=>{current=false;document.removeEventListener('visibilitychange',onVisible);};
+  },[pushOpen,session]);
   const [historyOpen,setHistoryOpen] = useState(false);
   const [groupsOpen,setGroupsOpen]=useState(false);
   const [pickerOpen,setPickerOpen]=useState(false);
@@ -316,14 +326,15 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
     if(!session||busyRef.current)return;
     setNotice('');busyRef.current=true;setBusy('push');
     try {
-      if(action==='enable'){await enablePilotPush(session);setNotice('Bildirimler bu telefonda açıldı.');}
-      else if(action==='disable'){await disablePilotPush(session);setNotice('Bildirimler bu telefonda kapandı.');}
+      if(action==='enable'){await enablePilotPush(session);setPushEnabled(true);setNotice('Bildirimler bu telefonda açıldı.');}
+      else if(action==='disable'){await disablePilotPush(session);setPushEnabled(false);setNotice('Bildirimler bu telefonda kapandı.');}
       else {
         const sentAt=Date.now();
         const result=await testPilotPush(session);
         if(testPushReceipt.current<sentAt)setNotice(result.accepted?'Deneme gönderildi. Telefonunun bildirimlerine bak.':'Deneme bildirimi gönderilemedi.');
       }
     }catch(error){
+      if(action!=='test')setPushEnabled(await readPilotPushEnabled());
       const diagnoses:Record<string,string>={
         push_subscription_expired:'Bu telefonun bildirim kaydı eskimiş. “Bildirimleri aç”a yeniden dokun.',
         push_provider_auth:'Bildirim servisi sunucu kimliğini kabul etmedi. (B02)',
@@ -743,11 +754,26 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
           <h2 className="mb-2 text-lg">Ayarlar</h2>
           <p className="mb-2 text-sm text-[#c5d2e6]">Bildirimler</p>
           {!isDesktopWeb()&&!isInstalled()&&<p className="mb-3 text-sm text-[#d4e0f3]">iPhone: Safari’de Paylaş → Ana Ekrana Ekle. Uygulamayı simgesinden aç.</p>}
-          <div className="flex flex-wrap gap-2"><button disabled={!!busy} className="rounded-lg bg-[#a52e57] px-3 py-2 text-sm" onClick={()=>void pushAction('enable')}>Bildirimleri aç</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button><button disabled={!!busy} className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void pushAction('disable')}>Bildirimleri kapat</button>
-          {isRidersAndroid()&&<button className="rounded-lg border border-[#566987] px-3 py-2 text-sm" onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}</div>
+          <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-[#303c53] px-3 py-2">
+            <span className="min-w-0 text-sm text-[#d4e0f3]" role="status">{pushEnabled===null?'Bildirimler kontrol ediliyor…':pushEnabled?'Bildirimler açık':'Bildirimler kapalı'}</span>
+            <button type="button" role="switch" aria-label="Bildirimler" aria-checked={pushEnabled===true}
+              disabled={!!busy||pushEnabled===null} onClick={()=>void pushAction(pushEnabled?'disable':'enable')}
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#687c9c] px-3 text-sm font-semibold disabled:opacity-50">
+              <span aria-hidden="true" className={'relative h-5 w-9 rounded-full '+(pushEnabled?'bg-[#a52e57]':'bg-[#516581]')}>
+                <span className={'absolute top-0.5 size-4 rounded-full bg-white '+(pushEnabled?'right-0.5':'left-0.5')}/>
+              </span><span>{pushEnabled?'Açık':'Kapalı'}</span>
+            </button>
+          </div>
+          {pushEnabled&&<details className="mt-2 rounded-xl border border-[#303c53] px-3">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-[#d4e0f3]">Bildirim araçları</summary>
+            <div className={'grid gap-2 pb-3 '+(isRidersAndroid()?'grid-cols-2':'grid-cols-1')}>
+              <button type="button" disabled={!!busy} className="min-h-11 rounded-lg border border-[#566987] px-2 py-2 text-center text-sm" onClick={()=>void pushAction('test')}>Deneme gönder</button>
+              {isRidersAndroid()&&<button type="button" disabled={!!busy} className="min-h-11 rounded-lg border border-[#566987] px-2 py-2 text-center text-sm"
+                onClick={()=>void ridersAndroid.requestCallScreen().catch(()=>setNotice('Kilit ekranı ayarı açılamadı.'))}>Kilit ekranı ayarı</button>}
+            </div>
+          </details>}
           <div className="mt-3"><PilotBackupArchive conversation={peer?{self:session.user,peer,messages}:undefined}/></div>
           {!peer&&!isRidersAndroid()&&<PilotPairAndroid key={session.user.id} session={session}/>}
-          {!peer&&<PilotCommandLink key={session.user.id} session={session}/>}
         </section>}
         {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
           onAccept={()=>void callPeer(ringingCall.kind,ringingCall)} onReject={()=>void reject(ringingCall)} />}

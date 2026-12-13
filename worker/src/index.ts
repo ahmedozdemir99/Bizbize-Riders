@@ -94,7 +94,7 @@ export default {
       const url=new URL(request.url);
       if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools','device-pair','group-video'].includes(url.searchParams.get('feature')||'')){
         await initializeWebSchema(env);
-        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:true,directMessageHide:true,groupMessageTools:true,devicePairing:true,groupVideo:true},{headers:{'cache-control':'no-store'}});
+        return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:false,directMessageHide:true,groupMessageTools:true,devicePairing:true,groupVideo:true},{headers:{'cache-control':'no-store'}});
       }
       if(url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);

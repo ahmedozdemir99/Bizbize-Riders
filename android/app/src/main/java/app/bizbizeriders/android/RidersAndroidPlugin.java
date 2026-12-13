@@ -38,7 +38,7 @@ public class RidersAndroidPlugin extends Plugin {
         NotificationManager manager = getContext().getSystemService(NotificationManager.class);
         boolean canFullScreen = (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())
             && manager.getNotificationChannel(RidersAlerts.CALLS).getImportance() >= NotificationManager.IMPORTANCE_HIGH;
-        call.resolve(permission().put("configured", configured()).put("fullScreen", canFullScreen));
+        call.resolve(permission().put("configured", configured()).put("fullScreen", canFullScreen).put("enabled", RidersAlerts.enabled(getContext())));
     }
     @PluginMethod public void requestPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {

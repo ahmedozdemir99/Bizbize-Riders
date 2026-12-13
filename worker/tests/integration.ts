@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createECDH,randomBytes,createDecipheriv,hkdfSync} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
-import {createApp} from '../src/http';
+import {createApp,hash} from '../src/http';
 import {createNotifier,createProvider,type PushProvider} from '../src/push';
 import type {Database} from '../src/db';
 import {mintInvite,verifyInvite} from '../src/invites';
@@ -498,28 +498,18 @@ assert.equal(visibleAfter[0].replyTo,undefined,'a post-clear quote cannot expose
 await drain();
 console.log('PASS: personal chat clear, inbox and attachment filtering, other participant intact and new messages visible.');
 const home='https://dijital-evren.pages.dev';
-const path='/command/upcoming';
-assert.equal((await call(path,'GET',undefined,a.token,home)).status,401);
+const reader='a'.repeat(64);
+await db.query("insert into riders.command_upcoming_links(user_id,token_hash,expires_at) values ($1,$2,now()+interval '1 hour') on conflict(user_id) do update set token_hash=excluded.token_hash,expires_at=excluded.expires_at",[aId,await hash(reader)]);
+for(const [path,method,token,origin] of [
+  ['/command/upcoming','GET',reader,home],
+  ['/command/upcoming','DELETE',reader,home],
+  ['/command/link','POST',a.token,'https://localhost']
+]){
+  const disabled=await call(path,method,undefined,token,origin);
+  assert.equal(disabled.status,410);
+  assert.deepEqual(disabled.value,{error:'command_integration_disabled'});
+}
+assert.equal((await call('/command/upcoming','GET',undefined,reader,'https://foreign.example')).status,403);
 assert.equal((await call('/messages?peerId='+bId,'GET',undefined,a.token,home)).status,403);
-const createdLink=await call('/command/link','POST',undefined,a.token);
-assert.equal(createdLink.status,201);
-const reader=createdLink.value.token;
-assert.match(reader,/^[a-f0-9]{64}$/);
-assert.equal((await call('/peers','GET',undefined,reader)).status,401);
-const ownedFixture=(await call('/ride-groups','POST',{name:'Komuta test'},a.token)).value.group;
-assert(ownedFixture?.id);
-await db.query("insert into riders.ride_meetups(group_id,starts_at,meeting_point,route) values ($1,now()+interval '15 minutes','Private point','Private route')",[ownedFixture.id]);
-const commandPreview=await call(path,'GET',undefined,reader,home);
-assert.equal(commandPreview.status,200);
-assert.equal(commandPreview.headers.get('access-control-allow-origin'),home);
-assert.equal(Object.keys(commandPreview.value).join(','),'startsAt');
-assert(Number.isFinite(Date.parse(commandPreview.value.startsAt)));
-assert(!JSON.stringify(commandPreview.value).includes('Private'));
-assert.equal((await call(path,'GET',undefined,reader,'https://foreign.example')).status,403);
-const renewed=(await call('/command/link','POST',undefined,a.token)).value.token;
-assert.notEqual(renewed,reader);
-assert.equal((await call(path,'GET',undefined,reader,home)).status,401);
-assert.equal((await call(path,'DELETE',undefined,renewed,home)).status,200);
-assert.equal((await call(path,'GET',undefined,renewed,home)).status,401);
-console.log('PASS: expiring Riders Komuta link is read-only, origin-scoped, date-only, and revocable.');
+console.log('PASS: Komuta cannot issue links or read data through pre-existing valid tokens.');
 await storage.close();

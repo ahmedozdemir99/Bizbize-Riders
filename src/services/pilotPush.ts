@@ -1,6 +1,14 @@
 import { api, isDesktopWeb, isInstalled, PilotError, type Session } from './pilot';
 import { isRidersAndroid, ridersAndroid } from './androidPush';
 
+export async function readPilotPushEnabled():Promise<boolean> {
+  try {
+    if(isRidersAndroid())return !!(await ridersAndroid.settings()).enabled;
+    if(!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator))return false;
+    const registration=await navigator.serviceWorker.getRegistration();
+    return !!await registration?.pushManager.getSubscription();
+  } catch {return false;}
+}
 export async function enablePilotPush(session: Session) {
   if (isRidersAndroid()) {
     const native = await ridersAndroid.settings();

@@ -7,7 +7,7 @@ export type ConvoyPoint={latitude:number;longitude:number};
 export const MAP_WIDTH=400,MAP_HEIGHT=290;
 const RAD=Math.PI/180,SCALE=100000;
 // AAPT transparently expands .gz assets and drops their suffix inside the APK.
-const DISTRICT_ASSET=import.meta.env.MODE==='android'?'/maps/tr-districts-v1.json':'/maps/tr-districts-v1.json.gz';
+const DISTRICT_ASSET=import.meta.env?.MODE==='android'?'/maps/tr-districts-v1.json':'/maps/tr-districts-v1.json.gz';
 let cached:Promise<MapDistrict[]>|undefined;
 export function loadConvoyDistricts():Promise<MapDistrict[]>{
  return cached??=(async()=>{
