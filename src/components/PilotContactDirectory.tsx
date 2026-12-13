@@ -1,12 +1,14 @@
+import {PilotDriverIdentity} from './PilotDriverProfile';
 import { useMemo,useState } from 'react';
 import { ChevronRight,EyeOff,MessageCircle,RotateCcw,Search,SlidersHorizontal,Users } from 'lucide-react';
-import type { Rider } from '../services/pilot';
+import type { Rider,Session } from '../services/pilot';
 
 function readHidden(userId:string):string[]{
   try{const saved=JSON.parse(localStorage.getItem('riders-hidden-contacts:'+userId)||'[]');return Array.isArray(saved)?saved.filter(id=>typeof id==='string'):[];}
   catch{return [];}
 }
-export function PilotContactDirectory({userId,peers,onSelect}:{userId:string;peers:Rider[];onSelect:(id:string)=>void}){
+export function PilotContactDirectory({session,peers,onSelect}:{session:Session;peers:Rider[];onSelect:(id:string)=>void}){
+  const userId=session.user.id;
   const [hidden,setHidden]=useState(()=>readHidden(userId));
   const [selected,setSelected]=useState<string[]>([]);
   const [manage,setManage]=useState(false);
@@ -47,7 +49,7 @@ export function PilotContactDirectory({userId,peers,onSelect}:{userId:string;pee
        {filtered.map(rider=><li key={rider.id} className="flex min-w-0 items-center gap-2">
         {manage&&<input type="checkbox" className="h-5 w-5 shrink-0 accent-[#ff9bbd]" checked={selected.includes(rider.id)} onChange={()=>toggle(rider.id)} aria-label={rider.name+' seç'}/>}
         <button type="button" aria-label={rider.name} className="riders-rider-row riders-roster-row" onClick={()=>showHidden?restore([rider.id]):manage?toggle(rider.id):onSelect(rider.id)}>
-          <span aria-hidden="true" className="riders-roster-emblem">{Array.from(rider.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span><span className="min-w-0 flex-1 break-words">{rider.name}</span>
+          <PilotDriverIdentity session={session} rider={rider} look="riders-roster-emblem">{status=><span className="min-w-0 flex-1 break-words">{rider.name}{status&&<span className="block truncate text-xs font-normal text-[#c5d2e6]" title={status}>{status}</span>}</span>}</PilotDriverIdentity>
           {showHidden?<RotateCcw size={18} className="shrink-0 text-[#ff9bbd]" aria-hidden="true"/>:!manage&&<span className="riders-roster-action" aria-hidden="true"><MessageCircle size={17}/><ChevronRight size={14}/></span>}
         </button>
         {manage&&<button type="button" aria-label={rider.name+' kişisini kaldır'} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg border border-[#566987]" onClick={()=>remove([rider.id])}><EyeOff size={18}/></button>}

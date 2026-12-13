@@ -1,3 +1,4 @@
+import type {GpsRide} from '../services/pilotRideJournal';
 import { SpeedDial } from './RidersMotifs';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -20,6 +21,7 @@ import {
 interface SpeedometerWidgetProps {
   cockpit?: boolean;
   onSendRideSummary?: (summaryText: string) => void;
+  onGpsRide?: (ride: GpsRide) => void;
 }
 
 interface LastFix {
@@ -46,7 +48,7 @@ function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2:
 }
 
 export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({ 
-  onSendRideSummary, cockpit=false
+  onSendRideSummary, onGpsRide, cockpit=false
 }) => {
   const [speed, setSpeed] = useState(0);
   const [isTracking, setIsTracking] = useState(false);
@@ -78,6 +80,7 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
   const lastDistancePosRef = useRef<{ lat: number; lng: number } | null>(null);
   const timerRef = useRef<number | null>(null);
   const demoIntervalRef = useRef<number | null>(null);
+  const savedRideRef=useRef(true);
   const watchIdRef = useRef<number | null>(null);
 
   // Core Position Processor with (distance / time) fallback
@@ -316,6 +319,7 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
   }, [isTracking]);
 
   const handleStartRide = (demo = false) => {
+    savedRideRef.current=false;
     setIsDemoMode(demo);
     setIsTracking(true);
     setElapsedSec(0);
@@ -381,6 +385,10 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
 🚀 Maksimum Hız: ${finalMaxSpeed} km/s
 🏁 Sürüş başarıyla tamamlandı. Rüzgarınız bol olsun!`;
 
+    if(cockpit&&isTracking&&!isDemoMode&&!savedRideRef.current&&finalDistance>=5){
+      savedRideRef.current=true;
+      onGpsRide?.({distanceMeters:finalDistance,durationSeconds:elapsedSec});
+    }
     if (onSendRideSummary) {
       onSendRideSummary(summaryText);
     }

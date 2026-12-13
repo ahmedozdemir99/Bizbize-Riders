@@ -1,3 +1,4 @@
+import {ridMissingOrigin,ridOriginFollowup,type RidMissingOrigin} from '../services/kask';
 import {parseRidAppCommand,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
 import {isRidersAndroid,ridersAndroid} from '../services/androidPush';
 import {splitSpokenVinvin,splitVinvinAddress} from '../services/vinvinAddress';
@@ -26,6 +27,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  const serial=useRef(1);
  const nativeMicRequest=useRef(0);
  const reading=useRef(false);
+ const missingOrigin=useRef<RidMissingOrigin|null>(null);
  const [draft,setDraft]=useState('');
  const [geminiState,setGeminiState]=useState<'checking'|'ready'|'unavailable'>('checking');
  const [lines,setLines]=useState<Line[]>([]);
@@ -45,7 +47,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   const active=voice.current;voice.current=null;active?.abort();nativeMicRequest.current++;setListening(false);
   if(nativeAndroid&&reading.current)void ridersAndroid.stopVinvinSpeech().catch(()=>{});
   if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();
-  reading.current=false;setNotice('');
+  reading.current=false;missingOrigin.current=null;setNotice('');
  },[open,nativeAndroid]);
  const geminiStatus=useRef(gemini?.status);
  geminiStatus.current=gemini?.status;
@@ -172,6 +174,8 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    setNotice(geminiState==='checking'?'Gemini bağlantısı kontrol ediliyor.':'Gemini şu anda kullanılamıyor.');
    return;
   }
+  const resolvedRoute=ridOriginFollowup(missingOrigin.current,prompt);
+  const requestPrompt=resolvedRoute||prompt;
   const controller=new AbortController();
   ctl.current=controller;
   setBusy(true);
@@ -184,10 +188,11 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    fail('Gemini zamanında yanıt vermedi. Sorun kutuda kaldı.');
   },22000);
   try{
-   const result=await gemini.ask(prompt,controller.signal);
+   const result=await gemini.ask(requestPrompt,controller.signal);
    if(ctl.current!==controller)return;
    const answer=typeof result.answer==='string'?result.answer.trim().slice(0,3000):'';
    if(answer){
+    missingOrigin.current=resolvedRoute?null:ridMissingOrigin(prompt);
     append('user',prompt);
     append('gemini',answer);
     setDraft(current=>current.trim()===expectedDraft?'':current);
@@ -233,7 +238,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
      <button type="submit" className={control+' !bg-[#82264e]'} aria-label="Sor" disabled={busy||listening||!draft.trim()}><Send size={18} aria-hidden="true"/></button>
     </form>
     {(notice||geminiState!=='ready')&&<p role="status" className="mt-1 text-xs text-[#addbff]">{notice||(geminiState==='checking'?'Gemini bağlantısı kontrol ediliyor…':'Gemini şu anda kullanılamıyor.')}</p>}
-    <p className="mt-1.5 text-[11px] leading-relaxed text-[#c5d2e6]">Gönderdiğin soru Google Gemini’ye iletilir; sohbetlerin ve konumun iletilmez. Google ücretsiz kullanımdaki soruları hizmetlerini geliştirmek için kullanabilir. Kişisel bilgi yazma.</p>
+    <p className="mt-1.5 text-[11px] leading-relaxed text-[#c5d2e6]">Gönderdiğin soru Google Gemini’ye iletilir. Rota sorusunu tamamlarken yalnızca yazdığın yerler ve saat kullanılır; diğer sohbetlerin ve GPS konumun iletilmez. Google ücretsiz kullanımdaki soruları hizmetlerini geliştirmek için kullanabilir. Kişisel bilgi yazma.</p>
    </div>
   </div>
  </dialog>;

@@ -550,7 +550,8 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 
 /* The Vınvın shortcut must not compress the driver name on small screens. */
 @media (max-width:365px) {
-  .riders-chat-head .riders-chat-avatar {display:none;}
+  .riders-chat-head .riders-chat-avatar:not([data-profile-photo=true]) {display:none;}
+  .riders-chat-head .riders-chat-avatar[data-profile-photo=true] {width:1.65rem;height:1.65rem;margin-right:0;}
 }
 
 .riders-message-bubble .riders-swipe-reply {
@@ -614,3 +615,19 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
  grid-column:2;grid-row:2/4;align-self:center;margin:0;width:44px;min-height:44px;padding:0;background:#17253c;
 }
 .riders-home-dials .riders-dial-button svg {width:17px;height:17px;}
+
+/* Keep conversation order; alternate the visible cards after any search filter. */
+.riders-inbox-stripes>li:nth-child(odd) {
+ --riders-row-fill:#51243b;--riders-row-edge:#97506f;--riders-row-ink:#ffb9d2;--riders-row-avatar:#762d50;
+}
+.riders-inbox-stripes>li:nth-child(even) {
+ --riders-row-fill:#203e5f;--riders-row-edge:#4f79a3;--riders-row-ink:#b9dfff;--riders-row-avatar:#2b5b85;
+}
+.riders-inbox-stripes .riders-roster-row {
+ border-color:var(--riders-row-edge);background:linear-gradient(110deg,var(--riders-row-fill),#171c2b);
+ box-shadow:inset 0 1px #ffffff15;
+}
+.riders-inbox-stripes .riders-roster-row:hover {background:var(--riders-row-fill);}
+.riders-inbox-stripes .riders-roster-emblem {
+ border-color:var(--riders-row-edge);background:var(--riders-row-avatar);color:var(--riders-row-ink);box-shadow:none;
+}

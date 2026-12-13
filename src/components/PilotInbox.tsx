@@ -1,3 +1,4 @@
+import {PilotDriverIdentity} from './PilotDriverProfile';
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,MessageCircle,MessageSquarePlus,Search} from 'lucide-react';
 import {api,type Rider,type Session} from '../services/pilot';
@@ -49,10 +50,13 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent}:
     <p className="text-sm text-[#c5d2e6]">{error?'Sohbet listesi alınamadı.':filter?'Bu isimle sohbet bulunamadı.':'Henüz sohbet yok. Yeni sohbet düğmesinden bir sürücü seç.'}</p>
     {error&&<button type="button" className="riders-bay-control mt-2" onClick={()=>setRetry(n=>n+1)}>Tekrar dene</button>}
    </div>:
-   <ul aria-label="Son sohbetler" className="space-y-2">{matching.map(thread=><li key={thread.id}>
+   <ul aria-label="Son sohbetler" className="riders-inbox-stripes space-y-2">{matching.map(thread=><li key={thread.id}>
     <button type="button" aria-label={thread.name+(thread.unread?' · Okunmamış':'')} className="riders-roster-row riders-rider-row w-full" onClick={()=>onSelect(thread)}>
-      <span className="riders-roster-emblem" aria-hidden="true">{Array.from(thread.name.trim())[0]?.toLocaleUpperCase('tr-TR')}</span>
-      <span className="min-w-0 flex-1"><strong className="block truncate">{thread.name}</strong><span className="block truncate text-xs font-normal text-[#c5d2e6]">{thread.mine?'Sen: ':''}{thread.preview}</span></span>
+      <PilotDriverIdentity session={session} rider={thread} look="riders-roster-emblem">{status=><span className="min-w-0 flex-1">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><strong className="max-w-full truncate">{thread.name}</strong>
+          {status&&<span className="max-w-full truncate text-[11px] font-normal text-[#d8e2f6]" title={status}>{status}</span>}</span>
+        <span className="block truncate text-xs font-normal text-[#c5d2e6]">{thread.mine?'Sen: ':''}{thread.preview}</span>
+      </span>}</PilotDriverIdentity>
       <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] font-normal text-[#c5d2e6]"><time dateTime={thread.createdAt}>{timestamp(thread.createdAt)}</time>{thread.unread?<i aria-hidden="true" className="h-2 w-2 rounded-full bg-[#85c5ff]"/>:<ChevronRight size={13} aria-hidden="true"/>}</span>
     </button></li>)}</ul>}
  </section>;
