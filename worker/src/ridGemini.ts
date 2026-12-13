@@ -73,7 +73,7 @@ async function boundedJson(res:Response):Promise<unknown|null>{
   return JSON.parse(value+decoder.decode());
 }
 
-export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetch,report?:(code:string)=>void):RidGeminiLoader|null {
+export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=(input,init)=>globalThis.fetch(input,init),report?:(code:string)=>void):RidGeminiLoader|null {
   // This administrator-only flag is a confirmation, not a programmatic
   // billing check: do not set it until the separate project is verified unbilled.
   const key=env.RID_GEMINI_API_KEY;
@@ -82,6 +82,7 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
   return async raw=>{
     const prompt=normalizePrompt(raw);
     if(!prompt)return null;
+    let phase='fetch';
     try {
       const res=await fetcher(endpoint,{
         method:'POST',credentials:'omit',redirect:'error',
@@ -93,6 +94,7 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
           generationConfig:{candidateCount:1,maxOutputTokens:1200,thinkingConfig:{thinkingLevel:'LOW'}},
         }),
       });
+      phase='decode';
       if(!res.ok){
         if(report){
           let reason='';
@@ -110,6 +112,14 @@ export function createRidGeminiLoader(env:RidGeminiEnv,fetcher:typeof fetch=fetc
       const finish=['STOP','SAFETY','MAX_TOKENS','RECITATION'].find(v=>v===c?.finishReason);
       report?.(answer?'ok':data?'empty_'+(finish||'other'):'invalid_payload');
       return answer;
-    } catch(err){report?.(err instanceof Error&&['TimeoutError','AbortError'].includes(err.name)?'timeout':'network');return null;}
+    } catch(err){
+      const msg=err instanceof Error?err.message:'';
+      report?.(err instanceof Error&&['TimeoutError','AbortError'].includes(err.name)?'timeout':
+        /illegal invocation|incorrect this/i.test(msg)?'invocation':
+        /redirect/i.test(msg)?'redirect':
+        /timeout is not a function/i.test(msg)?'timeout_unsupported':
+        phase==='decode'?'decode_failure':'network');
+      return null;
+    }
   };
 }

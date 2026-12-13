@@ -1,4 +1,5 @@
 import {parseRidAppCommand,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
+import {PilotError} from '../services/pilot';
 import {RidFrog} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
@@ -71,8 +72,8 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    active.onresult=e=>{
     if(voice.current!==active)return;
     const text=Array.from(e.results).map(row=>row[0]?.transcript??'').join(' ').trim();
-    if(text&&!draft.trim()&&applyCommand(text)){voice.current=null;setListening(false);try{active.abort();}catch{};return;}
-    if(text){setDraft(old=>(old.trim()?old.trimEnd()+' '+text:text).slice(0,250));setNotice('Metin hazır. Düzenleyip sorabilirsin.');}
+    if(text&&applyCommand(text)){voice.current=null;setListening(false);try{active.abort();}catch{};return;}
+    if(text){setDraft(text.slice(0,250));setNotice('Ses metne dönüştü. Göndermeden önce kontrol edebilirsin.');}
     else setNotice('Ses anlaşılmadı. Tekrar deneyebilir veya yazabilirsin.');
    };
    active.onerror=e=>{
@@ -125,27 +126,30 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   const controller=new AbortController();
   ctl.current=controller;
   setBusy(true);
-  append('user',prompt);
-  setDraft('');
-  const fail=()=>{
-   setNotice('Gemini yanıt veremedi. Sorun kutuda kaldı; tekrar gönderebilirsin.');
-   setDraft(current=>current||prompt);
-  };
+  const fail=(notice='Gemini yanıt veremedi. Sorun kutuda kaldı.')=>setNotice(notice);
   const timer=setTimeout(()=>{
    if(ctl.current!==controller)return;
    ctl.current=null;
    controller.abort();
    setBusy(false);
-   fail();
+   fail('Gemini zamanında yanıt vermedi. Sorun kutuda kaldı.');
   },22000);
   try{
    const result=await gemini.ask(prompt,controller.signal);
    if(ctl.current!==controller)return;
    const answer=typeof result.answer==='string'?result.answer.trim().slice(0,3000):'';
-   if(answer)append('gemini',answer);
-   else fail();
-  }catch{
-   if(ctl.current===controller)fail();
+   if(answer){
+    append('user',prompt);
+    append('gemini',answer);
+    setDraft(current=>current.trim()===prompt?'':current);
+   }else fail();
+  }catch(error){
+   if(ctl.current===controller)fail(
+    error instanceof PilotError&&error.status===429?'Soru sınırına ulaşıldı. Biraz sonra yeniden dene.':
+    error instanceof PilotError&&error.status===400?'Bu soru gönderilemedi. Kişisel bilgileri çıkarıp tekrar dene.':
+    error instanceof PilotError&&error.status===401?'Riders oturumu doğrulanamadı.':
+    undefined
+   );
   }finally{
    clearTimeout(timer);
    if(ctl.current===controller){ctl.current=null;setBusy(false);}

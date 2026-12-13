@@ -48,13 +48,17 @@ const api='https://bizbize-riders-api.ahmedkadiri99-33c.workers.dev';
    await rid.getByText(/Gemini yanıt veremedi/).waitFor({timeout:6000});
    assert.equal(await input.inputValue(),'Bana bir tarif ver');
    assert.equal(await log.getByText('Gemini',{exact:true}).count(),1);
+   await send.click();
+   await rid.getByText(/Gemini yanıt veremedi/).waitFor({timeout:6000});
+   assert.equal(await log.getByText('Bana bir tarif ver',{exact:true}).count(),0);
+   assert.equal(await input.inputValue(),'Bana bir tarif ver');
    assert.deepEqual(unexpected,[]);
    assert(!outbound.slice(initialOutbound).some(([host,type])=>['fetch','xhr'].includes(type)&&/open-meteo|wikipedia|generativelanguage|trt/i.test(host)),JSON.stringify(outbound));
    assert(await rid.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await input.fill('Kokpiti aç');
    await send.click();
    await rid.waitFor({state:'hidden'});
-   assert.equal(requests.length,2);
+   assert.equal(requests.length,3);
    console.log('PASS Gemini-only full PWA flow '+width+'px');
    await page.close();
   }
