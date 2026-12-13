@@ -1,3 +1,4 @@
+import {profileInput,readProfile,writeProfile} from './profiles';
 import {groupMediaRequest,groupMediaJsonSize} from './groupMedia';
 import {groupVoiceRequest,groupVoiceJsonSize} from './groupVoice';
 import {groupLiveMapRequest} from './groupLiveMap';
@@ -119,6 +120,19 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       const user=tokenHash&&await dbCalls.sessionOwner(db,tokenHash);
       if(!user)return send({error:'authentication_required'},401);
       const uid=user.id as string;
+      if(path==='/v1/profile'||path.startsWith('/v1/profile/')){
+        if(method==='PATCH'&&path==='/v1/profile'){
+          const input=profileInput(await readBody(req,18000));
+          if(!input)return send({error:'invalid_profile'},400);
+          if(!await dbCalls.rateLimit(db,'profile-write:'+uid,6))return send({error:'rate_limited'},429);
+          return send({profile:await writeProfile(db,uid,input)});
+        }
+        if(method!=='GET')return send({error:'not_found'},404);
+        const target=path==='/v1/profile'?uid:path.slice('/v1/profile/'.length);
+        if(!uuid.test(target))return send({error:'not_found'},404);
+        const profile=await readProfile(db,uid,target);
+        return profile?send({profile}):send({error:'not_found'},404);
+      }
       if(path==='/v1/device-pair'&&method==='POST'){
         if(!tokenHash||!origin||origin===nativeOrigin||!allow.has(origin))return send({error:'web_session_required'},403);
         if(!await dbCalls.rateLimit(db,'device-pair-issue:'+uid,3))return send({error:'rate_limited'},429);

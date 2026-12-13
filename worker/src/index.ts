@@ -1,3 +1,4 @@
+import profileMigration from '../migrations/018_rider_profiles.sql';
 import groupMediaMigration from '../migrations/017_group_private_media.sql';
 import groupVoiceMigration from '../migrations/016_group_voice_messages.sql';
 import groupLiveMapMigration from '../migrations/015_group_live_map.sql';
@@ -60,6 +61,7 @@ const splitMigration=(migration:string)=>migration.replace(/^\s*--.*$/gm,'').spl
   return result.concat(parts);
 },['']).map((statement:string)=>statement.replace(/^\s*--[^\n]*(\n|$)/,'').trim()).filter((statement:string)=>statement&&!/^(begin|commit)$/i.test(statement));
 const migrations=[
+  {sql:profileMigration,check:"to_regclass('riders.rider_profiles') is not null"},
   {sql:devicePairingMigration,check:"to_regclass('riders.device_pairing') is not null"},
   {sql:commandUpcomingMigration,check:`to_regclass('riders.command_upcoming_links') is not null`},
   {sql:directChatClearMigration,check:`to_regclass('riders.direct_chat_clears') is not null`},
@@ -96,7 +98,11 @@ export default {
         await initializeWebSchema(env);
         return Response.json({ok:true,rideGroups:true,webExpansion:true,liveLocation:true,personalControls:true,inbox:true,liveLocationDurations:true,directChatClear:true,groupPermanentDelete:true,commandUpcoming:false,directMessageHide:true,groupMessageTools:true,devicePairing:true,groupVideo:true},{headers:{'cache-control':'no-store'}});
       }
-      if(url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
+      if(url.pathname==='/v1/health'&&url.searchParams.get('feature')==='rider-profile'){
+        await initializeWebSchema(env);
+        return Response.json({ok:true,riderProfiles:true},{headers:{'cache-control':'no-store'}});
+      }
+      if(url.pathname.startsWith('/v1/profile')||url.pathname.startsWith('/v1/device-pair')||url.pathname.startsWith('/v1/command/')||url.pathname.startsWith('/v1/ride-groups')||url.pathname.startsWith('/v1/attachments')||url.pathname.startsWith('/v1/live-location')||url.pathname.startsWith('/v1/messages')||url.pathname.startsWith('/v1/call-history')||url.pathname==='/v1/inbox')await initializeWebSchema(env);
       return await setup(env).app(request,ctx);
     }
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}

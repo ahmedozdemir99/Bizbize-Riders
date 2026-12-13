@@ -16,6 +16,16 @@ const cleanup=(s:string)=>s.trim().replace(/[?!.;, ]+$/,'').trim();
 const hrs=(m:number)=>((m>=60?Math.floor(m/60)+' saat':'')+(m%60?' '+m%60+' dakika':m<60?' 0 dakika':'')).trim();
 const fmt=(v:number|null,unit:string)=>v===null?'veri yok':nf.format(v)+' '+unit;
 const turkeyProvinces=new Set(('Adana Adıyaman Afyonkarahisar Ağrı Aksaray Amasya Ankara Antalya Ardahan Artvin Aydın Balıkesir Bartın Batman Bayburt Bilecik Bingöl Bitlis Bolu Burdur Bursa Çanakkale Çankırı Çorum Denizli Diyarbakır Düzce Edirne Elazığ Erzincan Erzurum Eskişehir Gaziantep Giresun Gümüşhane Hakkâri Hatay Iğdır Isparta İstanbul İzmir Kahramanmaraş Karabük Karaman Kars Kastamonu Kayseri Kırıkkale Kırklareli Kırşehir Kilis Kocaeli Konya Kütahya Malatya Manisa Mardin Mersin Muğla Muş Nevşehir Niğde Ordu Osmaniye Rize Sakarya Samsun Siirt Sinop Sivas Şanlıurfa Şırnak Tekirdağ Tokat Trabzon Tunceli Uşak Van Yalova Yozgat Zonguldak').split(' ').map(s=>normalize(s).replaceAll('â','a')));
+export const ridRoadRequest=(input:string)=>/\b(?:trafik|yol durumu|yol calismasi|yol acik|yol kapali|kapanma|rota|guzergah\w*|gidilir|gidebilir|gidelim|yola cikilir)\b/.test(normalize(input));
+function weatherPlace(input:string){
+ let place=input.replace(/\s+nasıl$/i,'');
+ const scope=place.match(/^(.+?)\s+(?:(?:ve\s+)?(?:taraf[ıi](?:nda)?|taraflar[ıi](?:nda)?|civar[ıi](?:nda)?|[çc]evresinde|[çc]evresi|b[öo]lgesinde|b[öo]lgesi))$/iu);
+ if(scope)place=cleanup(scope[1]).replace(/'(?:n[ıiuü]n|[ıiuü]n)$/iu,'');
+ // Voice recognition frequently omits the apostrophe in a province's locative case.
+ const locative=place.match(/^(.+?)(?:da|de|ta|te)$/iu)?.[1];
+ if(locative&&turkeyProvinces.has(normalize(locative)))return locative;
+ return place;
+}
 const validPlace=(s:string)=>s.length>=2&&s.length<=70&&/^[\p{L}][\p{L}\p{M}\d .,'’-]*$/u.test(s);
 function departureName(input:string){
  return cleanup(input).replace(/\s*'\s*(?:dan|den|tan|ten)$/iu,'').replace(/\s+(?:dan|den|tan|ten)$/iu,'');
@@ -54,7 +64,7 @@ export function identifyRidDeparture(input:string):string|null{
 export function identifyKaskIntent(input:string,now=Date.now()):KaskIntent {
  const text=cleanup(input.replace(/[’‘]/g,"'"));
  const simple=normalize(text);
- if(/\b(trafik|kapali|kapanma|yol calismasi|yol acik)\b/.test(simple)&&!/[→>]/.test(simple))return {type:'traffic'};
+ const traffic=/\b(trafik|kapali|kapanma|yol calismasi|yol acik)\b/.test(simple)&&!/[→>]/.test(simple);
  const hour=simple.match(/\b(\d{1,2})\s*saat\s*sonra\b/);
  if((hour&&Number(hour[1])>24)||/\b(haftaya|gelecek hafta|obur gun)\b/.test(simple))return {type:'unsupportedTime'};
  const offset=hour?Number(hour[1]):/\byarin\b/.test(simple)?24:0;
@@ -71,19 +81,46 @@ export function identifyKaskIntent(input:string,now=Date.now()):KaskIntent {
  const haveRoute=arrows.length>1?arrows:suffix?[suffix[1],suffix[2]].map(cleanup):naturalRoute?[cleanup(naturalRoute[1]),destinationName(naturalRoute[2],true)]:spoken&&/rota|yol|km|sur(er|us)|den |dan |ten |tan /.test(simple)?[spoken[1],spoken[2]].map(cleanup):[];
  if(haveRoute.length>=2&&haveRoute.length<=3&&haveRoute.every(validPlace))return {type:'route',stops:haveRoute,at};
  const roadPlace=query.match(/^(.+?)\s+yol(?:un)?\s+durumu(?:\s+(?:ne|nasıl|ver))?$/iu);
- const destination=destinationQuestion(query)||(roadPlace?destinationName(roadPlace[1]):'');
+ const destination=destinationQuestion(query)||(roadPlace&&!/\b(hava|yagmur|ruzgar|nasil|sicaklik)\b/.test(normalize(roadPlace[1]))?destinationName(weatherPlace(roadPlace[1])):'');
  if(validPlace(destination))return {type:'destination',place:destination,at};
  const townExtended=query.match(/^(.*?)\s*'(?:da|de|ta|te)\s+(?:hava(?: durumu)?|yağmur|yağış|rüzgâr|rüzgar|sıcaklık)(?:\s.*)?$/i);
  const townPrefix=query.match(/^(?:hava(?: durumu)?|yağmur|yağış|rüzgâr|rüzgar|sıcaklık)\s*[: ]\s*(.+)$/i);
  const townSuffix=query.match(/^(.+?)\s+(?:hava(?: durumu)?|yağmur|yağış|rüzgâr|rüzgar|sıcaklık)(?:\s.*)?$/i);
- const location=cleanup(townExtended?.[1]??townPrefix?.[1]??townSuffix?.[1]??'').replace(/\s+nasıl$/i,'');
+ const location=weatherPlace(cleanup(townExtended?.[1]??townPrefix?.[1]??townSuffix?.[1]??''));
  if(location.length>=2&&location.length<=70&&!/^(nasil|var mi|ne kadar|ne durumda|kac derece|ne|guclu mu|yagacak mi)$/.test(normalize(location)))return {type:'weather',place:location,at};
+ if(traffic)return {type:'traffic'};
  if(/\b(ruzgar|hamle|firtina)\b/.test(simple))return {type:'followup',topic:'wind'};
  if(/\b(yagis|yagmur|kar)\b/.test(simple))return {type:'followup',topic:'rain'};
  if(/\b(sicaklik|derece|soguk)\b/.test(simple))return {type:'followup',topic:'temperature'};
  if(/\b(detay|baska|ilce|durum|risk)\b/.test(simple))return {type:'followup',topic:'details'};
  return {type:'help'};
 }
+export type RidMissingOrigin={destination:string;timePhrase:string};
+export function ridMissingOrigin(prompt:string):RidMissingOrigin|null{
+ if(!ridRoadRequest(prompt))return null;
+ const clock=prompt.match(/\bsaat\s+(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)?(?:['’]?(?:de|da|te|ta))?(?=\s|[?!.]|$)/iu);
+ const intent=identifyKaskIntent(clock?prompt.replace(clock[0],''):prompt);
+ if(intent.type!=='weather'&&intent.type!=='destination')return null;
+ const place=intent.place;
+ if(!validPlace(place)||!/^[\p{L}][\p{L}\p{M} .,'’-]*$/u.test(place)||
+  /\b(?:hava|nasil|neden|durumu|motor|araba|mahalle|sokak|cadde|konumum)\b/.test(normalize(place)))return null;
+ const day=/\byarin\b/.test(normalize(prompt))?'yarın':/\bbugun\b/.test(normalize(prompt))?'bugün':'';
+ const relative=prompt.match(/\b([0-9]{1,2})\s*saat\s*sonra\b/iu);
+ const timePhrase=clock?[day,clock[0]].filter(Boolean).join(' '):relative?relative[0]:day;
+ return {destination:place,timePhrase};
+}
+export function ridOriginFollowup(context:RidMissingOrigin|null,reply:string):string|null{
+ if(!context)return null;
+ const text=cleanup(reply);
+ const explicit=/^(?:çıkış noktam|başlangıç|kalkış)\b/iu.test(text)||
+   /(?:'|’)(?:dan|den|tan|ten)$/iu.test(text)||
+   /\s+(?:çıkacağım|çıkıyorum|çıkıyoruz|hareket edeceğim|hareket ediyorum|hareket ediyoruz|başlayacağım)$/iu.test(text);
+ if(!explicit&&!turkeyProvinces.has(normalize(text)))return null;
+ const place=identifyRidDeparture(text);
+ if(!place||/\b(?:mahalle\w*|sokak\w*|cadde\w*|evim\w*|isyeri\w*|adres\w*)\b/.test(normalize(place))||normalize(place)===normalize(context.destination))return null;
+ return [context.timePhrase,place+' → '+context.destination].filter(Boolean).join(' ');
+}
+
 export const kaskHelp='İl veya ilçe için hava, iki nokta arasında rota tahmini verebilirim. Örneğin “Yomra, Trabzon hava durumu” ya da “Trabzon → Rize”. Ara durak için “Trabzon → Of → Rize” yazabilirsin.';
 export const kaskTraffic=noTraffic+' Bir güzergâh yazarsan hava tahminini kontrol edebilirim.';
 function risk(r:RouteReading){

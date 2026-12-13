@@ -1,4 +1,4 @@
-import {identifyKaskIntent} from '../../src/services/kask';
+import {identifyKaskIntent,ridRoadRequest} from '../../src/services/kask';
 
 // Optional text-only, tool-free adapter. No keys, account identifiers, or user data
 // from other Riders features are accepted or forwarded to the provider.
@@ -29,7 +29,7 @@ function focusForQuestion(prompt:string,hasRef:boolean):string {
  const folded=prompt.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
  const clock=prompt.match(/\bsaat\s+(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)?(?:['’]?(?:de|da|te|ta))?(?=\s|[?!.]|$)/iu);
  const intent=identifyKaskIntent(clock?prompt.replace(clock[0],''):prompt);
- const road=/\b(?:trafik|yol durumu|yol calismasi|yol acik|yol kapali|rota|guzergah|guzergahi|gidilir|gidebilir|gidelim|yola cikilir)\b/.test(folded);
+ const road=ridRoadRequest(prompt);
  const weather=/\b(?:hava|ruzgar|ruzgarli|ruzgarin|hamle|yagmur|yagis|sicaklik|firtina|kar)\b/.test(folded);
  const weatherWithoutPlace=weather&&(intent.type==='followup'||intent.type==='help'||
   (intent.type==='weather'&&/^(?:hava (?:durumu|nasil)|yagmur|yagis|ruzgar|sicaklik) (?:var mi|yagar mi|yagacak mi|esecek mi|olur mu|ne zaman|ne kadar|kac derece|nasil)(?:\s|[?.!]|$)/.test(folded)));
@@ -40,7 +40,7 @@ function focusForQuestion(prompt:string,hasRef:boolean):string {
  } else if(intent.type==='weather'&&!road&&!weatherWithoutPlace){
   directive='Tek konum için hava sorusu. Çıkış noktası veya güzergâh sorma. Sorulan yer ve zamanla başla; yalnızca sorulan koşulları vurgula. Sayısal veri yoksa sıcaklık, yağış veya rüzgâr tahmin etme.';
  } else if(intent.type==='destination'||(intent.type==='weather'&&road)){
-  directive='Yalnız varış adı verilen yol veya sürüş sorusu. Varışın hava verisi varsa açıkça sadece varış için olduğunu söyle ve bunu tüm rotaya yayma. Sonrasında tek net soru sor: “Nereden çıkacaksın (il/ilçe)?” Çıkış, yol veya güvenli sürüş tahmini uydurma.';
+  directive='Yalnız varış adı verilen yol veya sürüş sorusu. Önce mevcutsa varışın hava tahminini yer, saat, sıcaklık, yağış ve rüzgâr/hamle ile yanıtla. Tahmin yalnızca varışa ait, bunu tüm rotaya yayma. Sürüş için verideki belirgin hava riskini açıkla; yolun gerçekten güvenli veya açık olduğunu söyleme. Ardından sadece yol güzergâhı için tek net soru sor: “Nereden çıkacaksın (il/ilçe)?” Çıkış, yol veya güvenli sürüş tahmini uydurma.';
  } else if(intent.type==='traffic'&&road){
   directive='Yol durumu sorusu. Gerçek yol kapanması, yol çalışması ve anlık trafik hakkında yalnızca kaynak notunun kapsadığı yön ve kesimi anlat. Uygun eşleşme yoksa “yol açık” deme. Tek bir yol kesimi veya başlangıç/varış eksikse onu netleştir.';
  } else if(weatherWithoutPlace){

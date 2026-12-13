@@ -1,4 +1,4 @@
-import {identifyKaskIntent,kaskPlaceAnswer} from '../../src/services/kask';
+import {identifyKaskIntent,kaskPlaceAnswer,ridRoadRequest} from '../../src/services/kask';
 import {assessRideWeather,getPlaceWeather,getPlaceWeatherWindow,getRouteForecast,weatherLabel,type RouteReading} from '../../src/services/routeWeather';
 import {inferRidTopic,ridGuideAnswer} from '../../src/services/ridGuide';
 import {findRidCities,loadRidCityGuide,loadRidKgm} from './ridSources';
@@ -50,6 +50,11 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
   const names=intent.type==='route'?intent.stops:[intent.place];
   if(names.some(name=>!placeName(name)))return 'Doğrulanmış bir çıkış/varış adı bulunmadı; konum tahmin etme. '+limits+' '+kgm;
   const signal=AbortSignal.timeout(7000);
+  const placePoint=intent.type==='route'?undefined:findProvince(intent.place);
+  const roadWithoutOrigin=intent.type==='destination'||(intent.type==='weather'&&ridRoadRequest(prompt));
+  const originNote=roadWithoutOrigin?' Bu yalnızca varış yerinin hava tahmini. Yol güzergâhı için çıkış ilçesini sor. '+kgm:'';
+  const areaNote=placePoint?' Alan: '+cleanLabel(placePoint.name)+' il merkezi; çevre ilçeler için genelleme yapma.':'';
+
   try{
    if(intent.type==='route'){
     const [forecast,bulletin]=await Promise.all([
@@ -60,22 +65,22 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
      ' dk (trafik hariç; örnek rota noktaları, ilçe sınırı değil). '+meteo+'\n'+forecast.readings.slice(0,6).map(routeRow).join('\n'):'Rota veya güzergâh hava tahmini alınamadı; uydurma.';
     return (bulletin||'Güncel KGM duyurusu alınamadı.')+'\nAnlık trafik ve yol yüzeyi ölçülmedi. '+kgm+'\n'+routeNote;
    }
-   if(intent.type==='weather'&&!clock&&!/\b\d{1,2}\s*saat\s*sonra\b/.test(folded)&&/\b(bugun|yarin)\b/.test(folded)){
+   if(!clock&&!/\b\d{1,2}\s*saat\s*sonra\b/.test(folded)&&/\b(bugun|yarin)\b/.test(folded)){
     const start=localDateStart(intent.at);
     const now=Math.floor(Date.now()/3600000)*3600000;
     const hours=[...Array(24).keys()].map(h=>start+h*3600000).filter(t=>t>=now);
-    const all=await getPlaceWeatherWindow(intent.place,hours,signal,true,findProvince(intent.place));
+    const all=await getPlaceWeatherWindow(intent.place,hours,signal,true,placePoint);
     // Keep regular anchor hours plus the worst observed risk/strongest gusts.
     const sampled=new Set([all[0].at,all[all.length-1].at,...all.filter((_r,i)=>i%4===0).map(r=>r.at)]);
     const notable=[...all].sort((a,b)=>(b.rainChance??0)-(a.rainChance??0))[0];
     const gust=[...all].sort((a,b)=>(b.gust??0)-(a.gust??0))[0];
     sampled.add(notable.at);sampled.add(gust.at);
-    return meteo+' Aşağıdaki seçili saatler; sabit saatler ile en yüksek yağış olasılığı ve hamle saatleri. '+limits+'\n'+all.filter(r=>sampled.has(r.at)).map(routeRow).join('\n');
+    return meteo+areaNote+' Aşağıdaki seçili saatler; sabit saatler ile en yüksek yağış olasılığı ve hamle saatleri. '+limits+'\n'+all.filter(r=>sampled.has(r.at)).map(routeRow).join('\n')+originNote;
    }
-   const reading=await getPlaceWeather(intent.place,intent.at,signal,true,findProvince(intent.place));
-   return kaskPlaceAnswer({...reading,name:cleanLabel(reading.name)})+' '+meteo+' '+limits+' '+
-      (intent.type==='destination'?'Bu yalnızca varış yerinin tahmini. Tam rota için çıkış ilçesini sor. ':'')+kgm;
+   const reading=await getPlaceWeather(intent.place,intent.at,signal,true,placePoint);
+   return kaskPlaceAnswer({...reading,name:cleanLabel(reading.name)})+' '+meteo+areaNote+' '+limits+originNote;
   }catch{
+   if(intent.type!=='route')return cleanLabel(placePoint?.name||intent.place)+' için hava verisi alınamadı. Hava değerleri uydurma.'+areaNote+' '+limits+(roadWithoutOrigin?' Yol güzergâhı için çıkış ilçesini sor. '+kgm:'');
    return 'Hava veya rota verisi alınamadı. Sonuç tahmin etme; gerekirse il/ilçe iste. '+limits+' '+kgm;
   }
  }

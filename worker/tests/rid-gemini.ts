@@ -74,8 +74,9 @@ assert.equal(await load('abc\0xyz'),null);
 assert.equal(await load(prompt),'Örnek cevap');
 assert.equal(upstream,1);
 const focusedFixtures=[
+ {question:'bugün Rize tarafında hava nasıl ve yol durumu nasıl motor sürmeye uygun mu', source:'Rize il merkezi, bugün 14:00 TSİ: 5 °C, yağış %68, rüzgâr 28 km/sa, hamle 42 km/sa. Islak zemin riski.', focus:/Yalnız varış.*Önce mevcutsa varışın hava tahminini.*sonra|Yalnız varış.*Önce mevcutsa varışın hava tahminini.*Ardından sadece yol güzergâhı/s},
  {question:'Rizeye gidilir mi şimdi hava yol durumu ver', source:'Rize 14:00 TSİ. Yağış olasılığı %76; yalnızca Rize merkez tahmini.', focus:/Yalnız varış.*Nereden çıkacaksın/s},
- {question:'Rize’ye gidilir mi bugün', source:'Rize 15:00 TSİ. Yağış olasılığı %74; yalnızca Rize merkez tahmini.', focus:/Yalnız varış.*sadece varış/s},
+ {question:'Rize’ye gidilir mi bugün', source:'Rize 15:00 TSİ. Yağış olasılığı %74; yalnızca Rize merkez tahmini.', focus:/Yalnız varış.*yalnızca varışa ait/s},
  {question:'Van’da yarın hava nasıl?', source:'Van 10:00 TSİ. 8 °C.', focus:/Tek konum.*Çıkış noktası veya güzergâh sorma/s},
  {question:'Trabzon’dan Rize’ye yol çalışması var mı?', source:'Duyuru yalnızca Rize → Trabzon yönünü kapsıyor.', focus:/İki uçlu güzergâh.*belirtilmiş çıkış|İki uçlu güzergâh.*Belirtilmiş çıkış/s},
  {question:'Yağmur yağar mı?', source:null, focus:/Yer adı belirtilmeyen.*Hangi il veya ilçe/s},
