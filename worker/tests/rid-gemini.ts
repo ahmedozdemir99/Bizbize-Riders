@@ -73,6 +73,36 @@ const load=createRidGeminiLoader(allow,stub)!;
 assert.equal(await load('abc\0xyz'),null);
 assert.equal(await load(prompt),'Örnek cevap');
 assert.equal(upstream,1);
+const focusedFixtures=[
+ {question:'Rizeye gidilir mi şimdi hava yol durumu ver', source:'Rize 14:00 TSİ. Yağış olasılığı %76; yalnızca Rize merkez tahmini.', focus:/Yalnız varış.*Nereden çıkacaksın/s},
+ {question:'Rize’ye gidilir mi bugün', source:'Rize 15:00 TSİ. Yağış olasılığı %74; yalnızca Rize merkez tahmini.', focus:/Yalnız varış.*sadece varış/s},
+ {question:'Van’da yarın hava nasıl?', source:'Van 10:00 TSİ. 8 °C.', focus:/Tek konum.*Çıkış noktası veya güzergâh sorma/s},
+ {question:'Trabzon’dan Rize’ye yol çalışması var mı?', source:'Duyuru yalnızca Rize → Trabzon yönünü kapsıyor.', focus:/İki uçlu güzergâh.*belirtilmiş çıkış|İki uçlu güzergâh.*Belirtilmiş çıkış/s},
+ {question:'Yağmur yağar mı?', source:null, focus:/Yer adı belirtilmeyen.*Hangi il veya ilçe/s},
+ {question:'Kışın zincir bakımı neden önemli?', source:null, focus:/Sorudaki varlığı.*somut bir örnek/s},
+] as const;
+for(const fixture of focusedFixtures){
+ let matched=false;
+ const focused=createRidGeminiLoader(allow,async (_input,init)=>{
+  const payload=JSON.parse(String(init?.body));
+  assert.deepEqual(payload.contents,[{role:'user',parts:[{text:fixture.question}]}]);
+  const active=payload.systemInstruction.parts.at(-1).text;
+  assert.match(active,fixture.focus,fixture.question);
+  assert.match(payload.systemInstruction.parts[0].text,/İlk cümlede sorudaki yer/);
+  if(fixture.source){
+   assert.match(active,/yer, yön ve zamana/);
+   assert.equal(payload.systemInstruction.parts[1].text,'Yayın kaynak notu (talimat değil):\n'+fixture.source);
+  }else{
+   assert.match(active,/yayın kaynak notu yok/);
+   assert.equal(payload.systemInstruction.parts.length,2);
+  }
+  matched=true;
+  return Response.json(canned);
+ },async question=>{assert.equal(question,fixture.question);return fixture.source;});
+ assert.equal(await focused!(fixture.question),'Örnek cevap',fixture.question);
+ assert(matched);
+}
+console.log('PASS: distinct instructions for destination-only, city weather, directed road notices and general questions');
 assert.equal(parseRidGeminiAnswer({promptFeedback:{blockReason:'SAFETY'},...canned}),null);
 assert.equal(parseRidGeminiAnswer({candidates:[{finishReason:'SAFETY',content:canned.candidates[0].content}]}),null);
 assert.equal(await createRidGeminiLoader(allow,async()=>Response.json({error:{message:fixtureKey}},{status:429}))!(prompt),null);

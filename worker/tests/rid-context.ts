@@ -57,6 +57,10 @@ try {
  const unavailable=await loadRidContext('Uydurulmuşşehir hava durumu');
  assert.match(unavailable!,/verisi alınamadı/);
  const before=asked.length;
+ for(const question of ['Yağmur yağar mı?', 'Yağmur yağacak mı?', 'Rüzgâr esecek mi?', 'Bugün hava nasıl?']){
+  assert.equal(await loadRidContext(question),null, question);
+ }
+ assert.equal(asked.length,before,'A short weather question without a place must not trigger geocoding');
  assert.equal(await loadRidContext('Motosiklette kırmızı yağ basıncı ışığı'),null);
  assert.match((await loadRidContext('Rize yöresel yemekleri nelerdir?'))!,/pepeçura/i);
  assert.match((await loadRidContext('Trabzon gezilecek yerler'))!,/Sümela/);

@@ -41,6 +41,11 @@ export async function loadRidContext(prompt:string):Promise<string|null>{
  const topic=/\b(ne yenir|yoresel yemek|mutfak|gurme|tatlisi|tarifi|neyi meshur|nesi meshur|yemekleri)\b/.test(folded)?'food':
   inferred==='auto'&&/\b(gezilecek|neresi gezilir|gezilir|sehir rehberi|tarihi|muzeler|gezi|gidilecek yer)\b/.test(folded)?'local':inferred;
  const travelWords=/\b(hava|rota|guzergah|yagis|yagmur|ruzgar|sicaklik|yol|gidilir|gitsem|gidelim|gidebilir|surus)\b/.test(folded)||/→|->/.test(prompt);
+ if(intent.type==='weather'&&/^(?:(?:yagmur|kar)\s+)?(?:yagar|yagacak|yagiyor|esecek|esiyor|olur|olacak|oluyor)\s+mi$|^(?:var mi|ne zaman|ne kadar|kac derece|nasil|durumu)$/u.test(fold(intent.place))){
+  // A short spoken weather question can be misread by the generic place parser.
+  // Never forward a weather predicate as a geocoding/place query.
+  return null;
+ }
  if((intent.type==='route'||intent.type==='weather'||intent.type==='destination')&&travelWords){
   const names=intent.type==='route'?intent.stops:[intent.place];
   if(names.some(name=>!placeName(name)))return 'Doğrulanmış bir çıkış/varış adı bulunmadı; konum tahmin etme. '+limits+' '+kgm;
