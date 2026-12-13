@@ -1,4 +1,4 @@
-import {ridMissingOrigin,ridOriginFollowup,type RidMissingOrigin} from '../services/kask';
+import {addVinvinTurn,type VinvinPrevious} from '../../shared/vinvinContext';
 import {parseRidAppCommand,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
 import {isRidersAndroid,ridersAndroid} from '../services/androidPush';
 import {splitSpokenVinvin,splitVinvinAddress} from '../services/vinvinAddress';
@@ -8,9 +8,9 @@ import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
 
 type Line={id:number;role:'user'|'gemini';text:string};
-export type RidGemini= {status:(signal:AbortSignal)=>Promise<{enabled:boolean}>;ask:(prompt:string,signal:AbortSignal)=>Promise<{answer:string}>};
+export type RidGemini= {status:(signal:AbortSignal)=>Promise<{enabled:boolean}>;ask:(prompt:string,signal:AbortSignal,previous?:VinvinPrevious[])=>Promise<{answer:string}>};
 type Recognition={
- lang:string;continuous:boolean;interimResults:boolean;
+ lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;
  onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;
  onerror:((e:{error?:string})=>void)|null;
  onend:(()=>void)|null;start:()=>void;abort:()=>void;
@@ -27,7 +27,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  const serial=useRef(1);
  const nativeMicRequest=useRef(0);
  const reading=useRef(false);
- const missingOrigin=useRef<RidMissingOrigin|null>(null);
+ const previousTurns=useRef<VinvinPrevious[]>([]);
  const [draft,setDraft]=useState('');
  const [geminiState,setGeminiState]=useState<'checking'|'ready'|'unavailable'>('checking');
  const [lines,setLines]=useState<Line[]>([]);
@@ -47,7 +47,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   const active=voice.current;voice.current=null;active?.abort();nativeMicRequest.current++;setListening(false);
   if(nativeAndroid&&reading.current)void ridersAndroid.stopVinvinSpeech().catch(()=>{});
   if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();
-  reading.current=false;missingOrigin.current=null;setNotice('');
+  reading.current=false;previousTurns.current=[];setLines([]);setDraft('');setNotice('');
  },[open,nativeAndroid]);
  const geminiStatus=useRef(gemini?.status);
  geminiStatus.current=gemini?.status;
@@ -67,9 +67,9 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  useEffect(()=>()=>{ctl.current?.abort();ctl.current=null;voice.current?.abort();voice.current=null;nativeMicRequest.current++;if(nativeAndroid&&reading.current)void ridersAndroid.stopVinvinSpeech().catch(()=>{});if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();},[nativeAndroid]);
  useEffect(()=>{if(open)last.current?.scrollIntoView({block:'nearest'});},[open,lines.length,busy]);
 
- function useTranscript(text:string){
+ function useTranscript(text:string,alternatives:readonly string[]=[]){
   if(!text){setNotice('Ses anlaşılmadı. “Vınvın” diye tekrar deneyebilir veya sorunu yazabilirsin.');return;}
-  const {addressed,prompt}=splitSpokenVinvin(text);
+  const {addressed,prompt}=splitSpokenVinvin(text,alternatives);
   if(addressed){
    if(!prompt){respondToCall(true);return;}
    const spokenPrompt=prompt.slice(0,250);
@@ -87,10 +87,10 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    const request=++nativeMicRequest.current;
    setListening(true);
    if(reading.current){reading.current=false;void ridersAndroid.stopVinvinSpeech().catch(()=>{});}
-   void ridersAndroid.listenVinvin().then(({transcript})=>{
+   void ridersAndroid.listenVinvin().then(({transcript,alternatives})=>{
     if(nativeMicRequest.current!==request)return;
     setListening(false);
-    useTranscript(transcript.trim());
+    useTranscript(transcript.trim(),Array.isArray(alternatives)?alternatives:[]);
    }).catch(()=>{
     if(nativeMicRequest.current!==request)return;
     setListening(false);setNotice('Bu telefonda ses tanıma açılamadı. Sorunu yazabilirsin.');
@@ -103,12 +103,14 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   if(reading.current&&hasSpeech)window.speechSynthesis.cancel();
   try{
    const active=new Ctor();
-   active.lang='tr-TR';active.continuous=false;active.interimResults=false;
+   active.lang='tr-TR';active.continuous=false;active.interimResults=false;active.maxAlternatives=4;
    active.onresult=e=>{
     if(voice.current!==active)return;
-    const text=Array.from(e.results).map(row=>row[0]?.transcript??'').join(' ').trim();
+    const rows=Array.from(e.results);
+    const text=rows.map(row=>row[0]?.transcript??'').join(' ').trim();
+    const choices=rows.length===1?Array.from(rows[0]).slice(1,4).map(choice=>choice.transcript):[];
     voice.current=null;setListening(false);try{active.abort();}catch{}
-    useTranscript(text);
+    useTranscript(text,choices);
    };
    active.onerror=e=>{
     if(voice.current!==active)return;
@@ -141,7 +143,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  }
  function append(role:Line['role'],text:string){
   const line:Line={id:serial.current++,role,text};
-  setLines(old=>[...old.slice(-19),line]);
+  setLines(old=>[...old.slice(-79),line]);
  }
  function applyCommand(query:string){
   if(!onCommand)return false;
@@ -174,8 +176,6 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    setNotice(geminiState==='checking'?'Gemini bağlantısı kontrol ediliyor.':'Gemini şu anda kullanılamıyor.');
    return;
   }
-  const resolvedRoute=ridOriginFollowup(missingOrigin.current,prompt);
-  const requestPrompt=resolvedRoute||prompt;
   const controller=new AbortController();
   ctl.current=controller;
   setBusy(true);
@@ -188,11 +188,11 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    fail('Gemini zamanında yanıt vermedi. Sorun kutuda kaldı.');
   },22000);
   try{
-   const result=await gemini.ask(requestPrompt,controller.signal);
+   const result=await gemini.ask(prompt,controller.signal,previousTurns.current.length?previousTurns.current:undefined);
    if(ctl.current!==controller)return;
    const answer=typeof result.answer==='string'?result.answer.trim().slice(0,3000):'';
    if(answer){
-    missingOrigin.current=resolvedRoute?null:ridMissingOrigin(prompt);
+    previousTurns.current=addVinvinTurn(previousTurns.current,prompt,answer);
     append('user',prompt);
     append('gemini',answer);
     setDraft(current=>current.trim()===expectedDraft?'':current);
@@ -238,7 +238,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
      <button type="submit" className={control+' !bg-[#82264e]'} aria-label="Sor" disabled={busy||listening||!draft.trim()}><Send size={18} aria-hidden="true"/></button>
     </form>
     {(notice||geminiState!=='ready')&&<p role="status" className="mt-1 text-xs text-[#addbff]">{notice||(geminiState==='checking'?'Gemini bağlantısı kontrol ediliyor…':'Gemini şu anda kullanılamıyor.')}</p>}
-    <p className="mt-1.5 text-[11px] leading-relaxed text-[#c5d2e6]">Gönderdiğin soru Google Gemini’ye iletilir. Rota sorusunu tamamlarken yalnızca yazdığın yerler ve saat kullanılır; diğer sohbetlerin ve GPS konumun iletilmez. Google ücretsiz kullanımdaki soruları hizmetlerini geliştirmek için kullanabilir. Kişisel bilgi yazma.</p>
+    <p className="mt-1.5 text-[11px] leading-relaxed text-[#c5d2e6]">Gönderdiğin soru Google Gemini’ye iletilir; bu pencere açıkken Vınvın konuşmasının son bölümü de bağlam olarak iletilir. Pencereyi kapatınca bağlam Riders’ta silinir. Diğer sohbetlerin ve GPS konumun iletilmez. Google ücretsiz kullanımdaki soruları hizmetlerini geliştirmek için kullanabilir. Kişisel bilgi yazma.</p>
    </div>
   </div>
  </dialog>;

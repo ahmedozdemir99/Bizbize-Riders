@@ -7,7 +7,7 @@ interface RidersAndroidPlugin {
   requestPermission(): Promise<{ permission: 'granted' | 'denied' }>;
   requestCallScreen(): Promise<void>;
   openRoadMap(options:{latitude:number;longitude:number}):Promise<void>;
-  listenVinvin(): Promise<{transcript:string}>;
+  listenVinvin(): Promise<{transcript:string;alternatives?:string[]}>;
   speakVinvin(options:{text:string}): Promise<void>;
   stopVinvinSpeech(): Promise<void>;
   token(): Promise<{ token: string }>;

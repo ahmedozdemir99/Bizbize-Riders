@@ -1,3 +1,4 @@
+import {vinvinRequestBytes} from '../../shared/vinvinContext';
 import {profileInput,readProfile,writeProfile} from './profiles';
 import {groupMediaRequest,groupMediaJsonSize} from './groupMedia';
 import {groupVoiceRequest,groupVoiceJsonSize} from './groupVoice';
@@ -17,7 +18,7 @@ import {verifyInvite} from './invites';
 import {noTurnCredentials,type TurnIssuer} from './turn';
 import {isRidNewsSection,loadRidNews,type RidNewsLoader} from './ridNews';
 import {ridReferenceQuery,loadRidReference,type RidReferenceLoader} from './ridReference';
-import {ridGeminiPrompt,type RidGeminiLoader} from './ridGemini';
+import {ridGeminiRequest,type RidGeminiLoader} from './ridGemini';
 
 export type Settings={inviteSigningKey:string;origins:string[]};
 const encoder=new TextEncoder();
@@ -83,7 +84,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
     try {
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
-        if(url.searchParams.get('feature')==='rid-guidance')return send({ok:true,ridNews:true,ridReference:true,ridGeminiConfigured:!!gemini});
+        if(url.searchParams.get('feature')==='rid-guidance')return send({ok:true,ridNews:true,ridReference:true,ridConversationHistory:true,ridGeminiConfigured:!!gemini});
         if(url.searchParams.get('feature')==='chat-preview')return send({ok:true,chatPreview:true});
         if(url.searchParams.get('feature')==='call-reliability')return send({ok:true,codeReady:true,turnConfigured:!!turn});
         return send({ok:true});
@@ -152,11 +153,11 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
         if(method==='GET')return send({enabled:!!gemini&&!user.smoke_group});
         if(method!=='POST')return send({error:'not_found'},404);
         if(!gemini||user.smoke_group)return send({error:'rid_gemini_unavailable'},503);
-        const prompt=ridGeminiPrompt(await readBody(req,8192));
-        if(!prompt)return send({error:'invalid_rid_gemini_prompt'},400);
+        const question=ridGeminiRequest(await readBody(req,vinvinRequestBytes));
+        if(!question)return send({error:'invalid_rid_gemini_prompt'},400);
         if(!await dbCalls.rateLimit(db,'rid-gemini:'+uid,3)||!await dbCalls.rateLimit(db,'rid-gemini:global',6))
           return send({error:'rate_limited'},429);
-        const answer=await gemini(prompt);
+        const answer=await gemini(question.prompt,question.previous);
         return answer?send({answer}):send({error:'rid_gemini_unavailable'},503);
       }
       if(path==='/v1/rid/reference'&&method==='POST'){

@@ -147,8 +147,14 @@ public class RidersAndroidPlugin extends Plugin {
             Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Vın ya da Vınvın diye seslen");
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Vınvın diye seslen veya Türkçe sorunu söyle");
+            if (Build.VERSION.SDK_INT >= 33) {
+                ArrayList<String> wakeWords = new ArrayList<>();
+                wakeWords.add("Vın"); wakeWords.add("Vınvın");
+                request.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, wakeWords);
+            }
             try { startActivityForResult(call, request, "vinvinVoiceResult"); }
             catch (Exception e) { call.reject("Android ses tanıma kullanılamıyor."); }
         });
@@ -156,10 +162,19 @@ public class RidersAndroidPlugin extends Plugin {
     @ActivityCallback private void vinvinVoiceResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Intent data = result.getData();
-        ArrayList<String> lines = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        String text = result.getResultCode() == Activity.RESULT_OK && lines != null && !lines.isEmpty()
-            && lines.get(0) != null ? lines.get(0) : "";
-        call.resolve(new JSObject().put("transcript", text));
+        ArrayList<String> lines = result.getResultCode() == Activity.RESULT_OK && data != null
+            ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+        JSArray alternatives = new JSArray();
+        String first = "";
+        if (lines != null) for (int i=0;i<Math.min(4,lines.size());i++) {
+            String text=lines.get(i);
+            if(text==null||text.trim().isEmpty())continue;
+            text=text.trim();
+            if(text.length()>500)text=text.substring(0,500);
+            if(first.isEmpty())first=text;
+            else alternatives.put(text);
+        }
+        call.resolve(new JSObject().put("transcript", first).put("alternatives", alternatives));
     }
     @PluginMethod public void speakVinvin(PluginCall call) {
         final String text = call.getString("text", "");

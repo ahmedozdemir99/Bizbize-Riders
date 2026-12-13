@@ -15,3 +15,12 @@ for(const text of ['Van’da hava nasıl?','Van Gölü nerededir?','Van hava dur
 assert.deepEqual(voice('Vın, Van’da hava nasıl?'),{addressed:true,prompt:'Van’da hava nasıl?'});
 assert.deepEqual(voice(''),{addressed:false,prompt:''});
 console.log('PASS: microphone-only standalone Van alias; preserve written and spoken city queries');
+
+for (const text of ['Van van','Van-Van','“Van”','Vân','Vaan','Vıın','vin-vin']){
+ assert.deepEqual(voice(text),{addressed:true,prompt:''});
+}
+assert.deepEqual(voice('Van, Rize’de hava nasıl?',['Vın, Rize’de hava nasıl?']),{addressed:true,prompt:'Rize’de hava nasıl?'});
+assert.deepEqual(voice('Van, Rize’de hava nasıl?',['Vın, Trabzon’da hava nasıl?']),{addressed:false,prompt:'Van, Rize’de hava nasıl?'});
+assert.deepEqual(voice('Van, Erciş’te hava nasıl?'),{addressed:false,prompt:'Van, Erciş’te hava nasıl?'});
+assert.deepEqual(voice('Van hava durumu',['Vın hava durumu']),{addressed:false,prompt:'Van hava durumu'});
+console.log('PASS: distorted standalone and corroborated separated wake phrases without stripping an actual Van query');
