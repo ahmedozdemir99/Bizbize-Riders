@@ -2,6 +2,7 @@ import {validAndroidToken,type PushPayload} from './core.ts';
 type FcmCredentials = { project_id:string; client_email:string; private_key:string };
 const tokenEndpoint='https://oauth2.googleapis.com/token';
 const encoder=new TextEncoder();
+// Workers without fetch_redirect_error support manual mode. Never forward credentials.
 function base64url(bytes:Uint8Array):string {
   return btoa(String.fromCharCode(...bytes)).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
 }
@@ -42,7 +43,7 @@ export function createFcmSender(credentials:FcmCredentials, fetcher=fetch, now=D
     const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,encoder.encode(assertion));
     const response=await fetcher(tokenEndpoint,{method:'POST',body:new URLSearchParams({
       grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:assertion+'.'+base64url(new Uint8Array(signature))
-    }),redirect:'error',signal:AbortSignal.timeout(5000)});
+    }),redirect:'manual',signal:AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error('fcm_oauth_failed');
     const data=await response.json();
     if (typeof data.access_token!=='string' || !data.access_token || !Number.isFinite(data.expires_in) || data.expires_in<=0) throw new Error('fcm_oauth_failed');
@@ -59,13 +60,14 @@ export function createFcmSender(credentials:FcmCredentials, fetcher=fetch, now=D
       if (remaining<=0) return null;
       return await fetcher(`https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`,{
         method:'POST',headers:{authorization:'Bearer '+bearer,'content-type':'application/json'},
-        body:JSON.stringify(buildFcmMessage(token,payload,remaining)),redirect:'error',signal:AbortSignal.timeout(5000)
+        body:JSON.stringify(buildFcmMessage(token,payload,remaining)),redirect:'manual',signal:AbortSignal.timeout(5000)
       });
     };
     const bearer=await getAccess();let response=await send(bearer);
     if (response?.status===401) { if(access?.value===bearer)access=null;response=await send(await getAccess()); }
     if (!response) return 408;
     if (response.ok) return response.status;
+    if (response.type==='opaqueredirect'||(response.status>=300&&response.status<400))return 502;
     const data=await response.json().catch(()=>null);
     const details=data?.error?.details;
     if (Array.isArray(details) && details.some(entry=>entry?.['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&entry.errorCode==='UNREGISTERED')) return 410;

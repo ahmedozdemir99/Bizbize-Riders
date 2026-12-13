@@ -21,7 +21,7 @@ assert.equal(cancel.type,'call-ended');
 assert.equal(buildFcmMessage(token,cancel,35).message.android.priority,'normal');
 let calls=0, oauth=0, outcome='ok', current=now;
 const send=createFcmSender(creds,async (url,init)=>{
-  assert.equal(init?.redirect,'error');
+  assert.equal(init?.redirect,'manual');
   if (url==='https://oauth2.googleapis.com/token') {
     const assertion=(init.body as URLSearchParams).get('assertion')!;
     const [header,claims,signature]=assertion.split('.');
@@ -37,6 +37,7 @@ const send=createFcmSender(creds,async (url,init)=>{
   calls++;
   if(outcome==='unregistered')return Response.json({error:{details:[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'UNREGISTERED'}]}},{status:404});
   if(outcome==='wrong-path')return new Response(null,{status:404});
+  if(outcome==='redirect')return Response.redirect('https://never-used.invalid/',307);
   return Response.json({name:'messages/test'});
 },()=>current);
 current+=2000;
@@ -44,9 +45,19 @@ assert.deepEqual(await Promise.all([send(token,payload,45),send(token,payload,45
 assert.equal(oauth,1);assert.equal(calls,2);
 outcome='unregistered';assert.equal(await send(token,payload,45),410);
 outcome='wrong-path';assert.equal(await send(token,payload,45),503);
+outcome='redirect';assert.equal(await send(token,payload,45),502);
+let redirectedOAuth=0;
+const rejectRedirect=createFcmSender(creds,async (url,init)=>{
+  assert.equal(url,'https://oauth2.googleapis.com/token');
+  assert.equal(init?.redirect,'manual');
+  redirectedOAuth++;
+  return Response.redirect('https://never-used.invalid/',307);
+},()=>current);
+await assert.rejects(rejectRedirect(token,payload,45),/fcm_oauth_failed/);
+assert.equal(redirectedOAuth,1);
 current=now+45000;
 assert.equal(await send(token,payload,45),408);
-assert.equal(calls,4);
+assert.equal(calls,5);
 console.log('PASS: real OAuth JWT signing, token cache, data-only alert, short TTL, expired and revoked FCM tokens');
 
 const {repository}=await import('../supabase/functions/push/repository.ts');
