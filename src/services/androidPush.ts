@@ -6,6 +6,9 @@ interface RidersAndroidPlugin {
   settings(): Promise<{ permission: 'granted' | 'denied'; configured: boolean; fullScreen: boolean }>;
   requestPermission(): Promise<{ permission: 'granted' | 'denied' }>;
   requestCallScreen(): Promise<void>;
+  listenVinvin(): Promise<{transcript:string}>;
+  speakVinvin(options:{text:string}): Promise<void>;
+  stopVinvinSpeech(): Promise<void>;
   token(): Promise<{ token: string }>;
   delivery(options: { enabled: boolean }): Promise<void>;
   dismiss(options: { callId: string }): Promise<void>;

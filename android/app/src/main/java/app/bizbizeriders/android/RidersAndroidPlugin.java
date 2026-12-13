@@ -1,11 +1,17 @@
 package app.bizbizeriders.android;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import androidx.activity.result.ActivityResult;
+import java.util.ArrayList;
+import java.util.Locale;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.*;
@@ -77,6 +83,59 @@ public class RidersAndroidPlugin extends Plugin {
         String id = call.getString("callId");
         if (RidersAlerts.callId(id)) RidersAlerts.close(getContext(), id);
         call.resolve();
+    }
+    private TextToSpeech speech;
+    private int speechGeneration;
+    @PluginMethod public void listenVinvin(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Vın ya da Vınvın diye seslen");
+            try { startActivityForResult(call, request, "vinvinVoiceResult"); }
+            catch (Exception e) { call.reject("Android ses tanıma kullanılamıyor."); }
+        });
+    }
+    @ActivityCallback private void vinvinVoiceResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        ArrayList<String> lines = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        String text = result.getResultCode() == Activity.RESULT_OK && lines != null && !lines.isEmpty()
+            && lines.get(0) != null ? lines.get(0) : "";
+        call.resolve(new JSObject().put("transcript", text));
+    }
+    @PluginMethod public void speakVinvin(PluginCall call) {
+        final String text = call.getString("text", "");
+        if (text.trim().isEmpty() || text.length() > 3300) { call.reject("Sesli okunacak metin geçersiz."); return; }
+        getActivity().runOnUiThread(() -> {
+            final int ticket = ++speechGeneration;
+            if (speech != null) { speech.shutdown(); speech = null; }
+            speech = new TextToSpeech(getContext().getApplicationContext(), status ->
+                getActivity().runOnUiThread(() -> {
+                    if (ticket != speechGeneration || speech == null) { call.resolve(); return; }
+                    if (status != TextToSpeech.SUCCESS || speech.setLanguage(Locale.forLanguageTag("tr-TR")) < 0) {
+                        call.reject("Bu telefonda Türkçe sesli okuma kullanılamıyor.");
+                        return;
+                    }
+                    speech.setSpeechRate(.95f);
+                    if (speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vinvin-" + ticket) == TextToSpeech.ERROR)
+                        call.reject("Sesli okuma başlatılamadı.");
+                    else call.resolve();
+                })
+            );
+        });
+    }
+    @PluginMethod public void stopVinvinSpeech(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            speechGeneration++;
+            if (speech != null) { speech.stop(); speech.shutdown(); speech = null; }
+            call.resolve();
+        });
+    }
+    @Override protected void handleOnDestroy() {
+        speechGeneration++;
+        if (speech != null) { speech.shutdown(); speech = null; }
     }
     @PluginMethod public void pending(PluginCall call) { call.resolve(takeIntent()); }
     @Override protected void handleOnResume() { notifyListeners("resumed", new JSObject()); }

@@ -1,6 +1,8 @@
 import {parseRidAppCommand,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
+import {isRidersAndroid,ridersAndroid} from '../services/androidPush';
+import {splitVinvinAddress} from '../services/vinvinAddress';
 import {PilotError} from '../services/pilot';
-import {RidFrog} from './RidFrog';
+import {VinvinSquirrel} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {Mic,Send,Square,Volume2,X} from 'lucide-react';
 
@@ -22,6 +24,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  const ctl=useRef<AbortController|null>(null);
  const voice=useRef<Recognition|null>(null);
  const serial=useRef(1);
+ const nativeMicRequest=useRef(0);
  const reading=useRef(false);
  const [draft,setDraft]=useState('');
  const [geminiState,setGeminiState]=useState<'checking'|'ready'|'unavailable'>('checking');
@@ -29,8 +32,9 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  const [busy,setBusy]=useState(false);
  const [listening,setListening]=useState(false);
  const [notice,setNotice]=useState('');
- const hasMic=typeof window!=='undefined'&&!!recognitionCtor();
- const hasSpeech=typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+ const nativeAndroid=isRidersAndroid();
+ const hasMic=nativeAndroid||(typeof window!=='undefined'&&!!recognitionCtor());
+ const hasSpeech=nativeAndroid||(typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window);
 
  useEffect(()=>{
   const el=dialog.current;
@@ -38,10 +42,11 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   if(open)return;
   if(el?.open)el.close();
   ctl.current?.abort();ctl.current=null;setBusy(false);
-  const active=voice.current;voice.current=null;active?.abort();setListening(false);
+  const active=voice.current;voice.current=null;active?.abort();nativeMicRequest.current++;setListening(false);
+  if(nativeAndroid&&reading.current)void ridersAndroid.stopVinvinSpeech().catch(()=>{});
   if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();
   reading.current=false;setNotice('');
- },[open]);
+ },[open,nativeAndroid]);
  const geminiStatus=useRef(gemini?.status);
  geminiStatus.current=gemini?.status;
  useEffect(()=>{
@@ -57,11 +62,39 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
     .finally(()=>clearTimeout(timer));
   return()=>{clearTimeout(timer);abort.abort();};
  },[open]);
- useEffect(()=>()=>{ctl.current?.abort();ctl.current=null;voice.current?.abort();voice.current=null;if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();},[]);
+ useEffect(()=>()=>{ctl.current?.abort();ctl.current=null;voice.current?.abort();voice.current=null;nativeMicRequest.current++;if(nativeAndroid&&reading.current)void ridersAndroid.stopVinvinSpeech().catch(()=>{});if(reading.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();},[nativeAndroid]);
  useEffect(()=>{if(open)last.current?.scrollIntoView({block:'nearest'});},[open,lines.length,busy]);
 
+ function useTranscript(text:string){
+  if(!text){setNotice('Ses anlaşılmadı. Tekrar deneyebilir veya yazabilirsin.');return;}
+  const {addressed,prompt}=splitVinvinAddress(text);
+  if(addressed){
+   if(!prompt){respondToCall(true);return;}
+   const spokenPrompt=prompt.slice(0,250);
+   setDraft(spokenPrompt);
+   void askPrompt(spokenPrompt,true,spokenPrompt);
+   return;
+  }
+  if(applyCommand(prompt))return;
+  setDraft(text.slice(0,250));setNotice('Ses metne dönüştü. Göndermeden önce kontrol edebilirsin.');
+ }
  function listen(){
   setNotice('');
+  if(nativeAndroid){
+   if(listening)return;
+   const request=++nativeMicRequest.current;
+   setListening(true);
+   if(reading.current){reading.current=false;void ridersAndroid.stopVinvinSpeech().catch(()=>{});}
+   void ridersAndroid.listenVinvin().then(({transcript})=>{
+    if(nativeMicRequest.current!==request)return;
+    setListening(false);
+    if(transcript.trim())useTranscript(transcript.trim());
+   }).catch(()=>{
+    if(nativeMicRequest.current!==request)return;
+    setListening(false);setNotice('Bu telefonda ses tanıma açılamadı. Sorunu yazabilirsin.');
+   });
+   return;
+  }
   if(voice.current){const active=voice.current;voice.current=null;active.abort();setListening(false);return;}
   const Ctor=recognitionCtor();
   if(!Ctor){setNotice('Bu tarayıcıda ses tanıma yok. Sorunu yazabilirsin.');return;}
@@ -72,9 +105,8 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    active.onresult=e=>{
     if(voice.current!==active)return;
     const text=Array.from(e.results).map(row=>row[0]?.transcript??'').join(' ').trim();
-    if(text&&applyCommand(text)){voice.current=null;setListening(false);try{active.abort();}catch{};return;}
-    if(text){setDraft(text.slice(0,250));setNotice('Ses metne dönüştü. Göndermeden önce kontrol edebilirsin.');}
-    else setNotice('Ses anlaşılmadı. Tekrar deneyebilir veya yazabilirsin.');
+    voice.current=null;setListening(false);try{active.abort();}catch{}
+    useTranscript(text);
    };
    active.onerror=e=>{
     if(voice.current!==active)return;
@@ -87,10 +119,16 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  }
  function readAloud(text:string){
   if(!hasSpeech)return;
+  const speechText=text.replaceAll('→',' üzerinden ').replaceAll('km/sa','kilometre saat');
+  if(nativeAndroid){
+   reading.current=true;
+   void ridersAndroid.speakVinvin({text:speechText}).catch(()=>{reading.current=false;setNotice('Türkçe sesli okuma bu telefonda açılamadı.');});
+   return;
+  }
   try{
    if(voice.current){const active=voice.current;voice.current=null;active.abort();setListening(false);}
    window.speechSynthesis.cancel();
-   const spoken=new SpeechSynthesisUtterance(text.replaceAll('→',' üzerinden ').replaceAll('km/sa','kilometre saat'));
+   const spoken=new SpeechSynthesisUtterance(speechText);
    spoken.lang='tr-TR';spoken.rate=.95;
    const tr=window.speechSynthesis.getVoices().find(v=>v.lang.toLocaleLowerCase().startsWith('tr'));
    if(tr)spoken.voice=tr;
@@ -113,10 +151,21 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   else setNotice(result.notice);
   return true;
  }
- async function ask(event:FormEvent<HTMLFormElement>){
+ function respondToCall(speak:boolean){
+  const greeting='Buradayım. Ne sormak istersin?';
+  setNotice('');
+  append('gemini',greeting);
+  if(speak)readAloud(greeting);
+ }
+ function ask(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  const prompt=draft.trim();
-  if(!prompt||ctl.current||listening)return;
+  if(!draft.trim()||ctl.current||listening)return;
+  const {addressed,prompt}=splitVinvinAddress(draft);
+  if(addressed&&!prompt){setDraft('');respondToCall(false);return;}
+  void askPrompt(prompt,false,draft.trim());
+ }
+ async function askPrompt(prompt:string,speak:boolean,expectedDraft:string){
+  if(!prompt||ctl.current)return;
   setNotice('');
   if(applyCommand(prompt))return;
   if(!gemini||geminiState!=='ready'){
@@ -141,7 +190,8 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    if(answer){
     append('user',prompt);
     append('gemini',answer);
-    setDraft(current=>current.trim()===prompt?'':current);
+    setDraft(current=>current.trim()===expectedDraft?'':current);
+    if(speak)readAloud(answer);
    }else fail();
   }catch(error){
    if(ctl.current===controller)fail(
@@ -159,27 +209,27 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   className="fixed inset-0 m-auto max-h-[90dvh] w-[min(95vw,34rem)] overflow-hidden rounded-[1.35rem] border border-[#74628c] bg-[#121b2d] p-0 text-[#edf3ff] shadow-2xl backdrop:bg-black/75">
   <div className="flex max-h-[90dvh] min-h-0 flex-col">
    <header className="flex items-center gap-2.5 border-b border-[#36465e] bg-[#1b2944] p-3">
-    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#a4d991] bg-[#224c35]"><RidFrog size={30}/></span>
-    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Rid</h2><p className="text-xs text-[#c5d2e6]">Gemini asistanı</p></div>
-    <button autoFocus type="button" className={control} aria-label="Rid’i kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
+    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#a4d991] bg-[#224c35]"><VinvinSquirrel size={30}/></span>
+    <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Vınvın</h2><p className="text-xs text-[#c5d2e6]">Gemini asistanı</p></div>
+    <button autoFocus type="button" className={control} aria-label="Vınvın’ı kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
    </header>
-   <div role="log" aria-label="Rid konuşması" aria-live="polite" className="min-h-32 flex-1 space-y-2 overflow-auto p-3">
-    {lines.length===0&&<p className="px-1 py-3 text-sm text-[#c5d2e6]">Sorunu yaz veya mikrofonla söyle.</p>}
+   <div role="log" aria-label="Vınvın konuşması" aria-live="polite" className="min-h-32 flex-1 space-y-2 overflow-auto p-3">
+    {lines.length===0&&<p className="px-1 py-3 text-sm text-[#c5d2e6]">Sorunu yaz veya mikrofonu açıp “Vın” diye seslen.</p>}
     {lines.map(line=><article key={line.id} className={`max-w-[94%] whitespace-pre-wrap break-words rounded-xl border px-3 py-2 text-sm leading-relaxed ${line.role==='user'?'ml-auto border-[#805171] bg-[#3a2342]':'border-[#405776] bg-[#1c2d4a]'}`}>
-     <p className="mb-1 text-xs font-semibold text-[#c5d2e6]">{line.role==='user'?'Sen':'Gemini'}</p>
+     <p className="mb-1 text-xs font-semibold text-[#c5d2e6]">{line.role==='user'?'Sen':'Vınvın'}</p>
      <p>{line.text}</p>
-     {hasSpeech&&line.role==='gemini'&&<button type="button" aria-label="Gemini yanıtını sesli oku" className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs text-[#addbff] hover:bg-white/10" onClick={()=>readAloud(line.text)}>
+     {hasSpeech&&line.role==='gemini'&&<button type="button" aria-label="Vınvın yanıtını sesli oku" className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs text-[#addbff] hover:bg-white/10" onClick={()=>readAloud(line.text)}>
       <Volume2 size={15} aria-hidden="true"/> Sesli oku
      </button>}
     </article>)}
-    {busy&&<p role="status" className="text-sm text-[#c5d2e6]">Gemini yanıtı hazırlanıyor…</p>}
+    {busy&&<p role="status" className="text-sm text-[#c5d2e6]">Vınvın düşünüyor…</p>}
     <div ref={last}/>
    </div>
    <div className="shrink-0 p-3">
-    <p className="mb-1.5 text-xs leading-relaxed text-[#c5d2e6]">Yalnızca güvenle durduğunda kullan. {hasMic&&'Mikrofonu açarsan tarayıcı sesi kendi tanıma servisine iletebilir.'}</p>
+    <p className="mb-1.5 text-xs leading-relaxed text-[#c5d2e6]">Yalnızca güvenle durduğunda kullan. {hasMic&&'Mikrofonu açarsan cihazın veya tarayıcın sesi tanıma servisine iletebilir. “Vın” diye başlayarak sorduğunda soru doğrudan gönderilir.'}</p>
     <form onSubmit={ask} className="flex items-end gap-1.5">
-     {hasMic&&<button type="button" disabled={busy} className={control} aria-label={listening?'Dinlemeyi durdur':'Türkçe konuş'} aria-pressed={listening} onClick={listen}>{listening?<Square size={17} aria-hidden="true"/>:<Mic size={18} aria-hidden="true"/>}</button>}
-     <input aria-label="Gemini’ye sor" maxLength={250} className="biker-input min-h-11 min-w-0 flex-1 rounded-xl px-2.5 text-base" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Gemini’ye sor…"/>
+     {hasMic&&<button type="button" disabled={busy||(nativeAndroid&&listening)} className={control} aria-label={listening?(nativeAndroid?'Dinleniyor':'Dinlemeyi durdur'):'Türkçe konuş'} aria-pressed={listening} onClick={listen}>{listening?<Square size={17} aria-hidden="true"/>:<Mic size={18} aria-hidden="true"/>}</button>}
+     <input aria-label="Vınvın’a sor" maxLength={250} className="biker-input min-h-11 min-w-0 flex-1 rounded-xl px-2.5 text-base" value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Vınvın’a sor…"/>
      <button type="submit" className={control+' !bg-[#82264e]'} aria-label="Sor" disabled={busy||listening||!draft.trim()}><Send size={18} aria-hidden="true"/></button>
     </form>
     {(notice||geminiState!=='ready')&&<p role="status" className="mt-1 text-xs text-[#addbff]">{notice||(geminiState==='checking'?'Gemini bağlantısı kontrol ediliyor…':'Gemini şu anda kullanılamıyor.')}</p>}

@@ -542,7 +542,7 @@ export default function Pilot() {
     const close=(notice:string)=>{setNotice(notice);return {notice,close:true};};
     if(!session||showPanel||ringingCall||busyRef.current)return {notice:'Devam eden işlem tamamlanınca bu komutu tekrar dene.'};
     if(command.kind==='help')return {notice:'Şunları deneyebilirsin: '+ridVoiceExamples.join(' · ')+'. “Veli’yi ara” ilgili sohbeti hazırlar; aramak için düğmeye sen dokunursun.'};
-    if(command.kind==='blocked')return {notice:'Rid gönderme, silme, konum paylaşma veya arama işlemi yapmaz. İlgili düğmeyi sen kullanmalısın.'};
+    if(command.kind==='blocked')return {notice:'Vınvın gönderme, silme, konum paylaşma veya arama işlemi yapmaz. İlgili düğmeyi sen kullanmalısın.'};
     const grp=groupsOpen?ridGroup.current:null;
     if(command.kind==='map'||command.kind==='road'||(command.kind==='draft'&&!command.name&&groupsOpen)){
       if(command.kind==='map'&&grp?.openMap())return close('');

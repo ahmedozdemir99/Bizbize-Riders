@@ -31,7 +31,7 @@ const TRT='https://www.trthaber.com/';
 const TRT_DINLE='https://www.trtdinle.com/';
 const TRT_ARSIV='https://www.trtdinle.com/show/arsivden';
 const TURKU='https://www.trtdinle.com/playlist/arsivden-turk-halk-muzigi-5966603';
-export const ridWelcome='Rid burada. Hava ve rotaya bakabilir, gezi noktaları önerebilir, araç belirtilerini ayırt etmene yardım edebilir; TRT Haber başlıklarını, müzik arşivini ve yöresel tarifleri gösterebilirim.';
+export const ridWelcome='Vınvın burada. Hava ve rotaya bakabilir, gezi noktaları önerebilir, araç belirtilerini ayırt etmene yardım edebilir; TRT Haber başlıklarını, müzik arşivini ve yöresel tarifleri gösterebilirim.';
 export const ridTraffic: RidAnswer={text:'Canlı trafik, yol çalışması, kapanma veya yol zeminini burada doğrulayamam. Yola çıkmadan önce KGM’nin güncel yol bilgisine bak. Bir güzergâh yazarsan ayrıca hava tahmini verebilirim.',links:[open('KGM · Güncel yol durumu',YOL)]};
 
 const sectionLabels:ReadonlyArray<{id:RidNewsSection;label:string;match:RegExp}>=[
@@ -148,7 +148,7 @@ function vehicleAnswer(text:string):RidAnswer{
 }
 function musicAnswer(text:string):RidAnswer{
  if(has(text,/\b(turku(?:ler|leri)?|halk muzigi)\b/))
-  return {text:'Türkü için TRT Dinle’nin arşiv derlemesi iyi bir başlangıç. Bazı kayıtlar bölgeye göre oynatılamayabilir; Rid kendi içinde müzik başlatmaz.',links:[open('TRT Dinle · Arşivden Türk Halk Müziği',TURKU)]};
+  return {text:'Türkü için TRT Dinle’nin arşiv derlemesi iyi bir başlangıç. Bazı kayıtlar bölgeye göre oynatılamayabilir; Vınvın kendi içinde müzik başlatmaz.',links:[open('TRT Dinle · Arşivden Türk Halk Müziği',TURKU)]};
  if(has(text,/\b(zeki muren|baris manco|70 ler|80 ler|90 lar|arsivden|nostalji|sanat muzigi)\b/))
   return {text:'TRT Arşivden programında eski müzik yayınları ve sanatçı bölümleri var. Açtığın kaydın sanatçısını ve bölümünü kaynağından görebilirsin.',links:[open('TRT Dinle · Arşivden',TRT_ARSIV)]};
  return {text:'Bu eser ya da sanatçı için uygulama içinde oynatılabilir bir kayıt doğrulamadım. TRT Dinle arşivine bakabilir veya ayrı aramayı açıp sanatçının resmî kanalını seçebilirsin. Arama, bağlantıya dokunduğunda yapılır.',links:[open('TRT Dinle',TRT_DINLE),open('YouTube’da sanatçı / eser ara',musicSearch(text))]};

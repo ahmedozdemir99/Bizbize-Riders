@@ -376,7 +376,7 @@ export function PilotRideGroups({session,peers,onClose,onRid,ridHandle}:{session
             </button>)}
           </div>
         </details>
-        {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Rid · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>}
+        {onRid?<PilotRidButton onOpen={onRid} disabled={busy} label="Vınvın · Sesli komut" wide/>:<PilotGroupVoice key={'voice:'+group.id} disabled={busy} onOpenMap={()=>setMapRequest(n=>n+1)} onAlert={prepareRoadAlert}/>}
         {replyDraft&&<div className="flex items-center gap-2 rounded-lg border border-[#36465e] px-2 py-1" aria-label="Kortej yanıt taslağı">
           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#c0e8ff]">{sender(replyDraft)} · Yanıt</p>
             <p className="truncate text-xs text-[#d3deef]">{quoteText(replyDraft.text)}</p></div>
