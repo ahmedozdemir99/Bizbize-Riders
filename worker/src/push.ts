@@ -82,7 +82,7 @@ export function createNotifier(db:Database,provider:PushProvider):Notifier {
     ), leased as (
       update riders.outbox o set lease_until=now()+interval '22 seconds',attempt=o.attempt+1
       from ready where o.id=ready.id returning o.*
-    ) select l.id,l.subscription_id,l.payload,l.attempt,l.expiry,s.transport,s.address,s.p256dh,s.auth,
+    ) select l.id,l.subscription_id,l.actor_id,l.payload,l.attempt,l.expiry,s.transport,s.address,s.p256dh,s.auth,
        (l.actor_id=any(s.blocked_ids)) as blocked,
        (l.payload->>'type'<>'call' or exists(select 1 from riders.calls c where c.id=l.payload->>'callId'
        and c.status='ringing' and c.expires_at>now())) as current_call
