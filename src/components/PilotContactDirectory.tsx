@@ -3,13 +3,7 @@ import { useMemo,useState } from 'react';
 import { ChevronRight,EyeOff,MessageCircle,RotateCcw,Search,SlidersHorizontal,Users } from 'lucide-react';
 import type { Rider,Session } from '../services/pilot';
 
-function readHidden(userId:string):string[]{
-  try{const saved=JSON.parse(localStorage.getItem('riders-hidden-contacts:'+userId)||'[]');return Array.isArray(saved)?saved.filter(id=>typeof id==='string'):[];}
-  catch{return [];}
-}
-export function PilotContactDirectory({session,peers,onSelect}:{session:Session;peers:Rider[];onSelect:(id:string)=>void}){
-  const userId=session.user.id;
-  const [hidden,setHidden]=useState(()=>readHidden(userId));
+export function PilotContactDirectory({session,peers,onSelect,hidden,saveHidden}:{session:Session;peers:Rider[];onSelect:(id:string)=>void;hidden:string[];saveHidden:(ids:string[])=>boolean}){
   const [selected,setSelected]=useState<string[]>([]);
   const [manage,setManage]=useState(false);
   const [showHidden,setShowHidden]=useState(false);
@@ -19,12 +13,12 @@ export function PilotContactDirectory({session,peers,onSelect}:{session:Session;
   const visibleSelected=selected.filter(id=>filtered.some(rider=>rider.id===id));
   const hiddenCount=peers.filter(rider=>hidden.includes(rider.id)).length;
   const save=(next:string[])=>{
-    try{localStorage.setItem('riders-hidden-contacts:'+userId,JSON.stringify(next));setHidden(next);setSelected([]);setNotice('');}
-    catch{setNotice('Liste bu cihazda kaydedilemedi.');}
+    if(saveHidden(next)){setSelected([]);setNotice('');}
+    else setNotice('Liste bu cihazda kaydedilemedi.');
   };
   const remove=(ids:string[])=>{
-    if(!ids.length||!confirm(ids.length===1?'Bu kişi bu cihazdaki sürücü listenden kaldırılsın mı? Sohbet ve bildirimler silinmez.':
-      ids.length+' kişi bu cihazdaki sürücü listenden kaldırılsın mı? Sohbetler ve bildirimler silinmez.'))return;
+    if(!ids.length||!confirm(ids.length===1?'Bu kişi bu cihazdaki listelerden gizlensin mi? Mesajlar silinmez ve kişi engellenmez.':
+      ids.length+' kişi bu cihazdaki listelerden gizlensin mi? Mesajlar silinmez ve kişiler engellenmez.'))return;
     save([...new Set([...hidden,...ids])]);
   };
   const restore=(ids:string[])=>save(hidden.filter(id=>!ids.includes(id)));

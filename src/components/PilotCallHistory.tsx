@@ -15,9 +15,9 @@ const labels:Record<Entry['status'],string>={
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'});
 const historyPath='/call-history';
 
-export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=false}:{
+export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=false,hidden}:{
  session:Session;onClose:()=>void;onRid?:(target:HTMLButtonElement)=>void;
- onRedial:(target:{id:string;name:string},kind:Entry['kind'])=>void;redialDisabled?:boolean;
+ onRedial:(target:{id:string;name:string},kind:Entry['kind'])=>void;redialDisabled?:boolean;hidden:string[];
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const lifecycle=useRef(0);
@@ -74,6 +74,7 @@ export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=
     }
   }
 
+  const visibleCalls=calls.filter(call=>!hidden.includes(call.peerId));
   return <dialog ref={dialog} aria-labelledby="riders-call-history"
     onCancel={event=>{event.preventDefault();if(working)return;if(selection)setSelection(null);else onClose();}}
     className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-2xl border border-[#566987] bg-[#101827] p-0 text-zinc-100 shadow-2xl backdrop:bg-black/70">
@@ -90,7 +91,7 @@ export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=
       {state==='error'&&<div className="space-y-3 text-sm"><p role="alert">Arama geçmişi alınamadı.</p>
       <button type="button" className="rounded-lg border border-zinc-600 px-3 py-2" onClick={()=>{setState('loading');setRetry(n=>n+1);}}>Tekrar dene</button></div>}
       {message&&<p role={danger?'alert':'status'} className={danger?'text-sm text-red-200':'text-sm text-green-200'}>{message}</p>}
-      {state==='ready'&&calls.length>0&&!selection&&<div className="flex justify-end">
+      {state==='ready'&&visibleCalls.length>0&&visibleCalls.length===calls.length&&!selection&&<div className="flex justify-end">
         <button type="button" disabled={working} onClick={()=>ask({kind:'all'})}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-800 px-3 py-2 text-sm text-red-200 disabled:opacity-50">
           <Trash2 size={16} aria-hidden="true"/> Tümünü temizle
@@ -108,8 +109,8 @@ export function PilotCallHistory({session,onClose,onRid,onRedial,redialDisabled=
           </button>
         </div>
       </section>}
-      {state==='ready'&&(!calls.length?<p className="text-sm text-[#c5d2e6]">Henüz arama kaydı yok.</p>:
-        <ul className="divide-y divide-zinc-800">{calls.map(call=>{
+      {state==='ready'&&(!visibleCalls.length?<p className="text-sm text-[#c5d2e6]">Henüz arama kaydı yok.</p>:
+        <ul className="divide-y divide-zinc-800">{visibleCalls.map(call=>{
           const Icon=call.kind==='video'?Video:Phone;
           const when=Number.isFinite(Date.parse(call.createdAt))?date.format(new Date(call.createdAt)):'';
           return <li key={call.id} className="flex items-center gap-2 py-3 sm:gap-3">

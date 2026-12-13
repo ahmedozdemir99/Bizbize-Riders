@@ -5,7 +5,7 @@ import {ArrowLeft} from 'lucide-react';
 import {PilotContactDirectory} from './PilotContactDirectory';
 import type {Rider,Session} from '../services/pilot';
 
-export function RidersPicker({session,peers,onClose,onSelect,onRid,onAdded}:{session:Session;peers:Rider[];onClose:()=>void;onSelect:(id:string)=>void;onAdded:(rider:Rider)=>void;onRid?:(target:HTMLButtonElement)=>void}){
+export function RidersPicker({session,peers,onClose,onSelect,onRid,onAdded,hidden,saveHidden}:{session:Session;peers:Rider[];onClose:()=>void;onSelect:(id:string)=>void;onAdded:(rider:Rider)=>void;hidden:string[];saveHidden:(ids:string[])=>boolean;onRid?:(target:HTMLButtonElement)=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const dialog=ref.current;if(dialog&&!dialog.open)dialog.showModal();return()=>{if(dialog?.open)dialog.close();};},[]);
  return <dialog ref={ref} className="riders-picker" aria-labelledby="riders-picker-title"
@@ -16,7 +16,7 @@ export function RidersPicker({session,peers,onClose,onSelect,onRid,onAdded}:{ses
    {onRid&&<PilotRidButton onOpen={onRid}/>}
    </header>
    <PilotPrivateContacts session={session} onAdded={onAdded}/>
-   <PilotContactDirectory key={session.user.id} session={session} peers={peers} onSelect={onSelect}/>
+   <PilotContactDirectory key={session.user.id} session={session} peers={peers} onSelect={onSelect} hidden={hidden} saveHidden={saveHidden}/>
   </div>
  </dialog>;
 }

@@ -14,7 +14,7 @@ const timestamp=(iso:string)=>{
  return value.toDateString()===now.toDateString()?time.format(value):date.format(value);
 };
 
-export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent,onRid,ridDisabled}:{session:Session;visible:boolean;onBack:()=>void;onNewChat:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void;onRid?:(target:HTMLButtonElement)=>void;ridDisabled?:boolean}){
+export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent,onRid,ridDisabled,hidden}:{session:Session;visible:boolean;onBack:()=>void;onNewChat:()=>void;onSelect:(entry:Thread)=>void;onRecent:(entries:Rider[])=>void;onRid?:(target:HTMLButtonElement)=>void;ridDisabled?:boolean;hidden:string[]}){
  const [threads,setThreads]=useState<Thread[]>([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState(false);
@@ -37,7 +37,8 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent,o
  },[session,retry,onRecent]);
  if(!visible)return null;
  const filter=query.trim().toLocaleLowerCase('tr-TR');
- const matching=threads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
+ const visibleThreads=threads.filter(thread=>!hidden.includes(thread.id));
+ const matching=visibleThreads.filter(thread=>thread.name.toLocaleLowerCase('tr-TR').includes(filter));
  return <section className="riders-bay riders-engraved-shell" aria-label="Sohbetler">
   <RidersEngraving kind="exhaust"/>
   <div className="mb-3 flex items-center gap-1 sm:gap-2">
@@ -46,7 +47,7 @@ export function PilotInbox({session,visible,onBack,onNewChat,onSelect,onRecent,o
     {onRid&&<PilotRidButton onOpen={onRid} disabled={ridDisabled}/>}
     <PilotNewChatButton onClick={onNewChat}/>
   </div>
-  {!!threads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
+  {!!visibleThreads.length&&<div className="riders-roster-search"><Search size={16} aria-hidden="true"/>
     <input aria-label="Sohbet ara" placeholder="Sohbet ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>}
   {loading?<p className="text-sm text-[#c5d2e6]" role="status">Sohbetler yükleniyor…</p>:!matching.length?
