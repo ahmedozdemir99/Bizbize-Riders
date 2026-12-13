@@ -1,6 +1,6 @@
 import {parseRidAppCommand,type RidCommand,type RidCommandResult} from '../services/ridAppCommands';
 import {isRidersAndroid,ridersAndroid} from '../services/androidPush';
-import {splitVinvinAddress} from '../services/vinvinAddress';
+import {splitSpokenVinvin,splitVinvinAddress} from '../services/vinvinAddress';
 import {PilotError} from '../services/pilot';
 import {VinvinSquirrel} from './RidFrog';
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
@@ -66,8 +66,8 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
  useEffect(()=>{if(open)last.current?.scrollIntoView({block:'nearest'});},[open,lines.length,busy]);
 
  function useTranscript(text:string){
-  if(!text){setNotice('Ses anlaşılmadı. Tekrar deneyebilir veya yazabilirsin.');return;}
-  const {addressed,prompt}=splitVinvinAddress(text);
+  if(!text){setNotice('Ses anlaşılmadı. “Vınvın” diye tekrar deneyebilir veya sorunu yazabilirsin.');return;}
+  const {addressed,prompt}=splitSpokenVinvin(text);
   if(addressed){
    if(!prompt){respondToCall(true);return;}
    const spokenPrompt=prompt.slice(0,250);
@@ -88,7 +88,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
    void ridersAndroid.listenVinvin().then(({transcript})=>{
     if(nativeMicRequest.current!==request)return;
     setListening(false);
-    if(transcript.trim())useTranscript(transcript.trim());
+    useTranscript(transcript.trim());
    }).catch(()=>{
     if(nativeMicRequest.current!==request)return;
     setListening(false);setNotice('Bu telefonda ses tanıma açılamadı. Sorunu yazabilirsin.');
