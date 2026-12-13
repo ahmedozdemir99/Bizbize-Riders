@@ -9,6 +9,6 @@ export function PilotRidButton({onOpen,disabled,label='Vınvın sürüş asistan
  onOpen:(target:HTMLButtonElement)=>void;disabled?:boolean;label?:string;
 }){
  return <button type="button" aria-label={label} title="Vınvın" aria-haspopup="dialog" disabled={disabled}
-  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl border border-[#9acd83] bg-[#244a34] px-1.5 text-[#e7ffcd] hover:bg-[#315b3f] focus-visible:outline-2 disabled:opacity-45"
+  className="riders-vinvin-surface inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-0.5 rounded-xl border px-1.5 focus-visible:outline-2 disabled:opacity-45"
   onClick={e=>onOpen(e.currentTarget)}><VinvinSquirrel size={27}/><Mic size={13} aria-hidden="true" data-vinvin-mic=""/></button>;
 }

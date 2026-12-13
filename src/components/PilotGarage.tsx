@@ -19,7 +19,7 @@ export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],o
         <h2 className="riders-garage-title">Yol <span>bizim.</span></h2>
         <p className="mt-2 max-w-full break-words text-sm text-[#d1dff4]">Selam, {name}.</p>
       </div>
-      <button type="button" ref={ridRef} className="riders-rid-button" title="Vınvın · Sürüş asistanı"
+      <button type="button" ref={ridRef} className="riders-rid-button riders-vinvin-surface" title="Vınvın · Sürüş asistanı"
         aria-label="Vınvın sürüş asistanı" aria-haspopup="dialog" aria-expanded={ridOpen} onClick={onRid}>
         <VinvinSquirrel size={40} className="riders-vinvin-squirrel"/>
         <span className="inline-flex items-center gap-0.5">Vınvın <Mic size={10} aria-hidden="true" data-vinvin-mic=""/></span>

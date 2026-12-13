@@ -214,7 +214,7 @@ export function PilotKask({open,onClose,onCommand,gemini}:{open:boolean;onClose:
   className="fixed inset-0 m-auto max-h-[90dvh] w-[min(95vw,34rem)] overflow-hidden rounded-[1.35rem] border border-[#74628c] bg-[#121b2d] p-0 text-[#edf3ff] shadow-2xl backdrop:bg-black/75">
   <div className="flex max-h-[90dvh] min-h-0 flex-col">
    <header className="flex items-center gap-2.5 border-b border-[#36465e] bg-[#1b2944] p-3">
-    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#a4d991] bg-[#224c35]"><VinvinSquirrel size={38}/></span>
+    <span className="riders-vinvin-surface grid h-11 w-11 shrink-0 place-items-center rounded-xl border"><VinvinSquirrel size={38}/></span>
     <div className="min-w-0 flex-1"><h2 className="text-xl font-semibold" id={id}>Vınvın</h2><p className="text-xs text-[#c5d2e6]">Gemini asistanı</p></div>
     <button autoFocus type="button" className={control} aria-label="Vınvın’ı kapat" onClick={onClose}><X size={19} aria-hidden="true"/></button>
    </header>
