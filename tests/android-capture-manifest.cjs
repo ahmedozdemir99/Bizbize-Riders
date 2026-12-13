@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const manifest=fs.readFileSync(path.join(root,'android/app/src/main/AndroidManifest.xml'),'utf8');
+const chrome=fs.readFileSync(path.join(root,'node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/BridgeWebChromeClient.java'),'utf8');
+const handler=chrome.split('public void onPermissionRequest(')[1].split('public boolean onJsAlert(')[0];
+const mediaPermissions=[...handler.matchAll(/permissionList\.add\(Manifest\.permission\.([A-Z_]+)\)/g)].map(x=>x[1]);
+assert(mediaPermissions.includes('RECORD_AUDIO')&&mediaPermissions.includes('MODIFY_AUDIO_SETTINGS')&&mediaPermissions.includes('CAMERA'));
+for(const name of mediaPermissions)assert(manifest.includes('android:name="android.permission.'+name+'"'),name+' is needed for the WebView to grant call capture');
+assert(handler.includes('bridge.isTrustedOrigin(request.getOrigin())'),'native microphone and camera requests remain origin-checked');
+console.log('PASS: packaged Android microphone and camera permissions match the trusted Capacitor WebView media handler');
