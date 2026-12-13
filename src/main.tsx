@@ -6,7 +6,8 @@ import Pilot from './Pilot';
 import {PILOT_URL} from './services/pilot';
 import './index.css';
 
-if ('serviceWorker' in navigator) {
+const lockedCallOnly=window.location.pathname==='/riders-locked-call.html';
+if (!lockedCallOnly && import.meta.env.MODE!=='android' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((err) => {
       console.warn('SW registration failed: ', err);
@@ -23,4 +24,4 @@ function IdentityRoot(){
   },[]);
   return <App key={id}/>;
 }
-createRoot(document.getElementById('root')!).render(PILOT_URL ? <Pilot/> : <IdentityRoot/>);
+createRoot(document.getElementById('root')!).render(lockedCallOnly ? <Pilot lockedCallOnly/> : PILOT_URL ? <Pilot/> : <IdentityRoot/>);

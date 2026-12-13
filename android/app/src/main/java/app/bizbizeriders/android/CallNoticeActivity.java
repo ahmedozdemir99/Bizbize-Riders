@@ -105,6 +105,16 @@ public class CallNoticeActivity extends Activity {
         if (!valid()){finish();return;}
         if (unlocking)return;
         KeyguardManager keyguard=getSystemService(KeyguardManager.class);
+        if(keyguard.isKeyguardLocked()&&("accept".equals(action)||"reject".equals(action))) {
+            Intent handoff=new Intent(this,LockedCallActivity.class).setAction(action)
+                .putExtra("id",id).putExtra("expiry",expires).putExtra("caller",getIntent().getStringExtra("caller"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            try {startActivity(handoff);RidersAlerts.close(this,id);finish();}
+            catch(android.content.ActivityNotFoundException|SecurityException error){
+                android.widget.Toast.makeText(this,"Arama ekranı açılamadı.",android.widget.Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
         if(keyguard.isKeyguardLocked()) {
             unlocking=true;
             // An explicit tap may request the system unlock UX; never show the private chat over a secure lock.

@@ -94,7 +94,9 @@ function IncomingCallScreen({ call, caller, onAccept, onReject }: {
   );
 }
 
-export default function Pilot() {
+export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={}) {
+  const lockInvite=useRef<AndroidIntent|null>(null);
+  const [lockedCaller,setLockedCaller]=useState('BizBize Riders');
   const [session,setSession] = useState(readPilotSession);
   const [peers,setPeers] = useState<Rider[]>([]);
   const [recentRiders,setRecentRiders]=useState<Rider[]>([]);
@@ -174,6 +176,7 @@ export default function Pilot() {
     return () => { mounted.current=false; clearRtc(); };
   },[]);
   useEffect(()=>{
+    if(lockedCallOnly)return;
     const getInvite=()=>{
       const code=takePilotInvite();
       if(!session&&code){setAccessCode(code);setLinkLoaded(true);}
@@ -386,6 +389,7 @@ export default function Pilot() {
         const result=await api<{call:Call}>(callPath(invite.id),session,'PATCH',{status:'connected',answer:pc.localDescription?.toJSON()});
         live.call=result.call;
         if(isRidersAndroid())void ridersAndroid.dismiss({callId:invite.id}).catch(()=>{});
+        if(lockedCallOnly)void ridersAndroid.lockedConnected({callId:invite.id}).catch(()=>{});
       } else {
         await pc.setLocalDescription(await pc.createOffer());
         const result=await api<{call:Call}>('/calls',session,'POST',{peerId:target,kind,offer:pc.localDescription?.toJSON()});
@@ -435,20 +439,27 @@ export default function Pilot() {
   }
 
   useEffect(()=>{
-    if(!session)return;
+    if(!session){
+      if(lockedCallOnly){
+        setNotice('Riders oturumunu doğrulamak için uygulamayı kilidi açtıktan sonra aç.');
+        if(isRidersAndroid())void ridersAndroid.lockedAction().catch(()=>{});
+      }
+      return;
+    }
     let stopped=false,timer:ReturnType<typeof setTimeout>|undefined;
     let refreshing=false, queuedWake=false, nextPeers=0;
     async function refresh() {
       if(stopped||refreshing)return;
       refreshing=true;
       try {
-        if(document.hidden && !rtc.current)return;
+        if((lockedCallOnly&&!lockInvite.current)||(document.hidden && !rtc.current&&!lockedCallOnly))return;
         const me=session!;
         const target=peerRef.current;
         const response=await api<{calls:Call[]}>('/calls',me);
         if(stopped)return;
         setOnline(true);
-        const invites=response.calls.filter(call=>call.calleeId===me.user.id && isLiveInvite(call) && !seenCall.current.has(call.id));
+        const invites=response.calls.filter(call=>(!lockedCallOnly||call.id===lockInvite.current?.callId)&&
+          call.calleeId===me.user.id && isLiveInvite(call) && !seenCall.current.has(call.id));
         const rest:Intent[]=[];
         for(const intent of pending.current) {
           if(!intent.callId){if(intent.chatId)rest.push(intent);continue;}
@@ -458,7 +469,10 @@ export default function Pilot() {
               setNotice('Arama artık açık değil. Son Aramalar’dan tekrar arayabilirsin.');
             continue;
           }
-          if(intent.action==='reject') void reject(invite);
+          if(intent.action==='reject'){
+            if(lockedCallOnly){void reject(invite).then(()=>void ridersAndroid.lockedClose().catch(()=>{}));}
+            else void reject(invite);
+          }
           else if(intent.action==='accept'){
             if(busyRef.current&&!rtc.current){rest.push(intent);continue;}
             void callPeer(invite.kind,invite);
@@ -475,6 +489,7 @@ export default function Pilot() {
               const noAnswer=own.call.status==='ringing'&&own.call.callerId===me.user.id&&
                 Date.now()-Date.parse(own.call.createdAt)>=45_000;
               clearRtc(own);setNotice(found.status==='rejected'?'Arama reddedildi.':noAnswer?'Arama cevaplanmadı.':'Arama sona erdi.');
+              if(lockedCallOnly)void ridersAndroid.lockedClose().catch(()=>{});
             }else{
               own.call=found;setActive(found);
               if(found.status==='connected'){
@@ -496,7 +511,7 @@ export default function Pilot() {
             }
           }
         }
-        if(Date.now()>=nextPeers){
+        if(!lockedCallOnly&&Date.now()>=nextPeers){
           const listed=await api<{peers:Rider[]}>('/peers',me);
           if(stopped)return;
           setPeers(listed.peers);nextPeers=Date.now()+24_000;
@@ -534,6 +549,16 @@ export default function Pilot() {
         wake();
       }
     };
+    if(lockedCallOnly){
+      if(isRidersAndroid())void ridersAndroid.lockedAction().then(intent=>{
+        if(stopped)return;
+        if(!intent.callId||!['accept','reject'].includes(intent.action||'')){setNotice('Bu arama artık açık değil.');return;}
+        lockInvite.current=intent;setLockedCaller(intent.caller||'BizBize Riders');collect(intent);
+      }).catch(()=>{if(!stopped)setNotice('Arama açılamadı.');});
+      else setNotice('Bu ekran yalnızca Android arama uyarısından açılır.');
+      document.addEventListener('visibilitychange',wake);
+      return()=>{stopped=true;clearTimeout(timer);document.removeEventListener('visibilitychange',wake);};
+    }
     const url = new URL(window.location.href);
     if(url.searchParams.has('call')||url.searchParams.has('chat')){
       collect({ callId:url.searchParams.get('call')||undefined,chatId:url.searchParams.get('chat')||undefined,action:url.searchParams.get('action')==='reject'?'reject':'open' });
@@ -651,6 +676,26 @@ export default function Pilot() {
     }
     return {notice:'Komutu işlemedim. “Komutlar” yazarak örneklere bakabilirsin.'};
   }
+  if(lockedCallOnly)return <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-[#101827] px-6 py-12 text-center text-white" aria-label="Kilitli arama ekranı">
+    <BrandLogo className="h-14 w-14 rounded-2xl" />
+    <h1 className="break-words text-3xl font-bold">{lockedCaller}</h1>
+    <p role="status" aria-live="polite" className="text-[#c5d2e6]">{notice||callStatus||(lockInvite.current?.action==='reject'?'Arama reddediliyor…':'Arama açılıyor…')}</p>
+    {media.local&&<div className={showingCall?.kind==='video'?'grid w-full max-w-lg grid-cols-2 overflow-hidden rounded-xl bg-black':'h-px w-px overflow-hidden'}>
+      <video ref={remoteMedia} autoPlay playsInline aria-label="Karşı taraf"/>
+      <video ref={localMedia} autoPlay muted playsInline aria-label="Kameran"/>
+    </div>}
+    <div className="flex flex-wrap justify-center gap-3">
+      {media.local&&<button type="button" aria-pressed={muted} className="min-h-14 rounded-xl border border-[#7487a6] px-5"
+        onClick={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}>
+        {muted?'Mikrofonu aç':'Sessize al'}
+      </button>}
+      <button type="button" className="min-h-14 rounded-xl bg-[#b62542] px-6 font-bold"
+        onClick={()=>{const end=hangUp();void Promise.race([end,new Promise(resolve=>setTimeout(resolve,900))])
+          .finally(()=>void ridersAndroid.lockedClose().catch(()=>{}));}}>
+        {showPanel?'Aramayı kapat':'Kapat'}
+      </button>
+    </div>
+  </main>;
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
   return <main className="riders-pilot-skin min-h-dvh overflow-x-hidden text-zinc-100" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className={`mx-auto flex min-h-dvh max-w-2xl flex-col p-3 sm:p-6 ${session&&!peer?'riders-dock-space':''}`}>

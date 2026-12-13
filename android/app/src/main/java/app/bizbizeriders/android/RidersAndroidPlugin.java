@@ -163,7 +163,25 @@ public class RidersAndroidPlugin extends Plugin {
         speechGeneration++;
         if (speech != null) { speech.shutdown(); speech = null; }
     }
-    @PluginMethod public void pending(PluginCall call) { call.resolve(takeIntent()); }
+    @PluginMethod public void lockedAction(PluginCall call) {
+        getActivity().runOnUiThread(()->call.resolve(getActivity() instanceof LockedCallActivity locked
+            ?locked.claimLockedAction():new JSObject()));
+    }
+    @PluginMethod public void lockedConnected(PluginCall call) {
+        getActivity().runOnUiThread(()->{
+            if(getActivity() instanceof LockedCallActivity locked)locked.lockedCallConnected(call.getString("callId"));
+            call.resolve();
+        });
+    }
+    @PluginMethod public void lockedClose(PluginCall call) {
+        getActivity().runOnUiThread(()->{
+            if(getActivity() instanceof LockedCallActivity locked)locked.finishLockedCall();
+            call.resolve();
+        });
+    }
+    @PluginMethod public void pending(PluginCall call) {
+        call.resolve(getActivity() instanceof LockedCallActivity?new JSObject():takeIntent());
+    }
     @Override protected void handleOnResume() { notifyListeners("resumed", new JSObject()); }
     @Override protected void handleOnNewIntent(Intent intent) { notifyListeners("intent", new JSObject()); }
 }

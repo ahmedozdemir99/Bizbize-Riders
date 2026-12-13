@@ -29,6 +29,10 @@
         </activity>
 
         <activity android:name=".CallNoticeActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@style/AppTheme.NoActionBar" />
+        <activity android:name=".LockedCallActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="app.bizbizeriders.android.locked"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:theme="@style/AppTheme.NoActionBar" />
         <receiver android:name=".MissedCallReceiver" android:exported="false" />
         <service android:name=".RidersMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
@@ -49,6 +53,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Required by Capacitor WebView for WebRTC audio capture; normal permission. -->

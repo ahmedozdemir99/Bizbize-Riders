@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { NotificationIntent } from './notifications';
 
-export type AndroidIntent = NotificationIntent & { action?: 'open' | 'reject' | 'accept'; expiresAt?: number; history?: boolean };
+export type AndroidIntent = NotificationIntent & { action?: 'open' | 'reject' | 'accept'; expiresAt?: number; history?: boolean; caller?:string };
 interface RidersAndroidPlugin {
   settings(): Promise<{ permission: 'granted' | 'denied'; configured: boolean; fullScreen: boolean }>;
   requestPermission(): Promise<{ permission: 'granted' | 'denied' }>;
@@ -13,6 +13,9 @@ interface RidersAndroidPlugin {
   delivery(options: { enabled: boolean }): Promise<void>;
   dismiss(options: { callId: string }): Promise<void>;
   callerNames(options:{riders:{id:string;name:string}[]}):Promise<void>;
+  lockedAction():Promise<AndroidIntent>;
+  lockedConnected(options:{callId:string}):Promise<void>;
+  lockedClose():Promise<void>;
   pending(): Promise<AndroidIntent>;
   addListener(event: 'intent', listener: (intent: AndroidIntent) => void): Promise<PluginListenerHandle>;
   addListener(event: 'resumed', listener: () => void): Promise<PluginListenerHandle>;
