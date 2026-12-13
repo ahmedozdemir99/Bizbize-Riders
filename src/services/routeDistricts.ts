@@ -3,7 +3,7 @@ type Box=[number,number,number,number];
 type EncodedDistrict=[number,string,Box,number[][][]];
 type District={id:number;name:string;bounds:Box;polygons:number[][][]};
 export type DistrictPass={id:number|null;name:string;from:number;to:number};
-const URL='/maps/tr-districts-v1.json.gz';
+const URL=import.meta.env.MODE==='android'?'/maps/tr-districts-v1.json':'/maps/tr-districts-v1.json.gz';
 const SCALE=100_000,TILE=50_000;
 type Index={tiles:Map<string,District[]>};
 let pending:Promise<Index>|undefined;
