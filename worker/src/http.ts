@@ -83,6 +83,7 @@ export function createApp(db:Database, settings:Settings, notifier:Notifier, tur
       if(path==='/v1/health'&&method==='GET'){
         await db.query('select id from riders.users limit 0');
         if(url.searchParams.get('feature')==='rid-guidance')return send({ok:true,ridNews:true,ridReference:true,ridGeminiConfigured:!!gemini});
+        if(url.searchParams.get('feature')==='chat-preview')return send({ok:true,chatPreview:true});
         if(url.searchParams.get('feature')==='call-reliability')return send({ok:true,codeReady:true,turnConfigured:!!turn});
         return send({ok:true});
       }
