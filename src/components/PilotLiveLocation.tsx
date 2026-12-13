@@ -1,6 +1,7 @@
+import {validPilotCoordinates} from '../services/pilotLocation';
 import {DEFAULT_LIVE_LOCATION_MINUTES,LIVE_LOCATION_OPTIONS,type LiveLocationMinutes} from '../../shared/liveLocationDurations';
 import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
-import {ExternalLink,MapPin,Radio,Square} from 'lucide-react';
+import {MapPin,Radio,Square} from 'lucide-react';
 import {PilotLocationMapPreview} from './PilotLocationMapPreview';
 
 export const LIVE_LOCATION_SECONDS = DEFAULT_LIVE_LOCATION_MINUTES * 60;
@@ -22,23 +23,9 @@ type Run={
 };
 type State='idle'|'consent'|'locating'|'sharing'|'paused'|'stopping';
 
-export function googleMapsLocation(latitude:number,longitude:number) {
-  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return null;
-  const url=new URL('https://www.google.com/maps/search/');
-  url.searchParams.set('api','1');url.searchParams.set('query',latitude+','+longitude);
-  return url.href;
-}
-export function PilotGoogleMapsLink({latitude,longitude}:{latitude:number;longitude:number}) {
-  const url=googleMapsLocation(latitude,longitude);
-  return url?<a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
-    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#566987] px-3 py-2 text-sm font-semibold text-[#ffd5e3]">
-    <ExternalLink size={15} aria-hidden="true"/>Google Maps’te aç
-  </a>:null;
-}
-
 function sample(position:GeolocationPosition):LivePoint|null {
   const {latitude,longitude,accuracy}=position.coords;
-  if(!googleMapsLocation(latitude,longitude))return null;
+  if(!validPilotCoordinates({latitude,longitude}))return null;
   return {latitude:Number(latitude.toFixed(6)),longitude:Number(longitude.toFixed(6)),
     accuracy:Number.isFinite(accuracy)&&accuracy>=0?Math.min(100000,Math.round(accuracy)):null};
 }

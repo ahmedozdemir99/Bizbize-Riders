@@ -43,6 +43,20 @@ try{
    const Original=window.RTCPeerConnection;
    (window as any).meshPeers=[];
    window.RTCPeerConnection=class extends Original{constructor(config?:RTCConfiguration){super((window as any).testTurn?{iceTransportPolicy:'relay',iceServers:[{urls:'turn:127.0.0.1:33478?transport=udp',username:'convoy-fixture',credential:'only-local'}]}:config);(window as any).meshPeers.push(this);}};
+   const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+   navigator.mediaDevices.getUserMedia=async constraints=>{
+    const video=constraints?.video;
+    if(!video||typeof video!=='object'||typeof video.facingMode!=='object'||!('exact' in video.facingMode))return capture(constraints);
+    if(constraints?.audio!==false)throw new Error('Camera switch must not reacquire microphone');
+    const facing=String(video.facingMode.exact);
+    const canvas=document.createElement('canvas');canvas.width=480;canvas.height=360;
+    const ctx=canvas.getContext('2d')!;ctx.fillStyle=facing==='user'?'blue':'green';ctx.fillRect(0,0,480,360);
+    const media=canvas.captureStream(18),track=media.getVideoTracks()[0];
+    const timer=setInterval(()=>ctx.fillRect(0,0,480,360),50);
+    const stop=track.stop.bind(track);track.stop=()=>{clearInterval(timer);stop();};
+    const settings=track.getSettings.bind(track);track.getSettings=()=>({...settings(),facingMode:facing});
+    return media;
+   };
    localStorage.setItem('riders-pilot-session-v1',JSON.stringify({url:apiOrigin,session:{token:u.token,user:{id:u.id,name:u.name}}}));
   },{u,apiOrigin,turn:!!process.env.CONVOY_TEST_TURN});
   await p.route('https://**/*',r=>r.abort()); // Never access public services in this fixture.
@@ -78,6 +92,18 @@ try{
  const fifth=pages[4].getByRole('button',{name:/Görüntülü görüşme (başlat|katıl)|Görüntülü görüşmeye katıl/});
  await pages[4].getByText('Görüşme dolu.',{exact:true}).waitFor({timeout:14000});
  assert(await fifth.isDisabled());
+ const p=pages[0];
+ for(const [button,facing] of [['Arka kameraya geç','environment'],['Ön kameraya geç','user']]){
+  await p.getByRole('button',{name:button,exact:true}).click();
+  await p.waitForFunction(facing=>{
+    const peers:RTCPeerConnection[]=(window as any).meshPeers;
+    return peers.length===3&&peers.every(pc=>pc.getSenders().find(s=>s.track?.kind==='video')?.track?.getSettings().facingMode===facing);
+  },facing,{timeout:6000});
+  const own=await p.getByLabel('Dört görüntü kutusu').locator('video').first().evaluate((video:HTMLVideoElement)=>
+   (video.srcObject as MediaStream).getVideoTracks()[0]?.getSettings().facingMode);
+  assert.equal(own,facing);
+ }
+ console.log('PASS: front/back switch updates all three real senders and the local preview.');
  await pages[0].getByRole('button',{name:'Kamerayı kapat'}).click();
  assert(await pages[0].getByText('Kamera kapalı',{exact:true}).isVisible());
  await pages[0].getByRole('button',{name:'Ayrıl',exact:true}).click();

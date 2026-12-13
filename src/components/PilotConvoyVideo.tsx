@@ -1,5 +1,6 @@
+import {cameraFacing,cameraLabel,cameraSwitchNotice,convoyCameraConstraints,oppositeCamera,type CameraFacing} from '../services/pilotCamera';
 import {useEffect,useState,useRef} from 'react';
-import {Mic,MicOff,PhoneOff,Video,VideoOff,Users} from 'lucide-react';
+import {RefreshCw,Mic,MicOff,PhoneOff,Video,VideoOff,Users} from 'lucide-react';
 import {api,PilotError,type Session} from '../services/pilot';
 import {createPilotTurnLookup} from '../services/pilotTurn';
 import {createConvoyVideo,convoyVideoBase,convoyVideoLimit,type VideoMember} from '../services/convoyVideo';
@@ -36,6 +37,10 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
  const [status,setStatus]=useState('Bağlanıyor…');
  const [muted,setMuted]=useState(false);
  const [camera,setCamera]=useState(true);
+ const [facing,setFacing]=useState<CameraFacing>('user');
+ const [cameraBusy,setCameraBusy]=useState(false);
+ const [cameraNote,setCameraNote]=useState('');
+ const flipPending=useRef(false);
  const [roster,setRoster]=useState<VideoMember[]>([]);
  const [streams,setStreams]=useState<Record<string,MediaStream>>({});
  const [local,setLocal]=useState<MediaStream>();
@@ -48,7 +53,7 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
  const close=()=>{
    requested.current=null;
    client.current?.stop();client.current=null;
-   own.current='';setStage(false);setPending(false);setLocal(undefined);setRoster([]);setStreams({});setMuted(false);setCamera(true);
+   own.current='';flipPending.current=false;setCameraBusy(false);setCameraNote('');setStage(false);setPending(false);setLocal(undefined);setRoster([]);setStreams({});setMuted(false);setCamera(true);
  };
  useEffect(()=>{
    let mounted=true;
@@ -76,14 +81,14 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
      const config=turn.config(session);
      gained=await navigator.mediaDevices.getUserMedia({
        audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true}},
-       video:{width:{ideal:480,max:640},height:{ideal:360,max:480},frameRate:{ideal:18,max:24},facingMode:'user'}
+       video:{...convoyCameraConstraints,facingMode:{ideal:'user'}}
      });
      if(requested.current!==stamp)return;
      await api(base+'/join',session,'POST',{seat:ticket});
      reserved=true;
      const rtcConfig=await config;
      if(requested.current!==stamp)return;
-     own.current=ticket;setLocal(gained);setStage(true);
+     own.current=ticket;setFacing(cameraFacing(gained.getVideoTracks()[0]));setLocal(gained);setStage(true);
      setRoster([{id:ticket,name:session.user.name,slot:new Date().toISOString()}]);
      client.current=createConvoyVideo(groupId,session,gained,rtcConfig,{
        roster:setRoster,status:setStatus,stream:(id,media)=>setStreams(previous=>{
@@ -108,7 +113,21 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
    }
  }
  function toggleMic(){local?.getAudioTracks().forEach(track=>{track.enabled=muted;});setMuted(!muted);}
- function toggleCamera(){local?.getVideoTracks().forEach(track=>{track.enabled=!camera;});setCamera(!camera);}
+ function toggleCamera(){if(flipPending.current)return;local?.getVideoTracks().forEach(track=>{track.enabled=!camera;});setCamera(!camera);}
+ async function flipCamera(){
+   const ownClient=client.current;
+   if(!ownClient||!camera||flipPending.current)return;
+   const next=oppositeCamera(facing);
+   flipPending.current=true;setCameraBusy(true);setCameraNote('');
+   try{
+     const result=await ownClient.flip(next);
+     if(client.current!==ownClient)return;
+     if(result==='switched')setFacing(next);
+     setLocal(ownClient.preview());setCameraNote(cameraSwitchNotice(result));
+   }finally{
+     if(client.current===ownClient){flipPending.current=false;setCameraBusy(false);}
+   }
+ }
  return <section aria-label="Kortej görüntülü araması" className="space-y-2">
    <button type="button" disabled={disabled||pending||count>=convoyVideoLimit} onClick={()=>void join()}
      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#729ac8] bg-[#203d62] px-3 text-sm font-semibold text-[#eef7ff] disabled:opacity-60">
@@ -119,6 +138,7 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
    {stage&&<dialog ref={callDialog} onCancel={e=>{e.preventDefault();e.stopPropagation();close();}} aria-label="Kortej görüntülü görüşme" className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-[#101827] p-3 text-white open:grid open:grid-rows-[auto_1fr_auto] open:gap-3 backdrop:bg-[#101827]"
        style={{paddingTop:'max(12px,env(safe-area-inset-top))',paddingBottom:'max(12px,env(safe-area-inset-bottom))'}}>
      <header><h2 className="truncate text-lg font-bold sm:text-xl">{groupName} · Görüntülü görüşme</h2>
+       {(cameraBusy||cameraNote)&&<p role="status" className="text-xs text-[#ffc8d7]">{cameraBusy?'Kamera değişiyor…':cameraNote}</p>}
        <p className="text-xs text-[#bcd1ed]" role="status">{roster.length}/4 · {status} · Yalnızca durduğunda kullan</p></header>
      <div aria-label="Dört görüntü kutusu" className="grid min-h-0 grid-cols-2 grid-rows-2 gap-2">
        {Array.from({length:4},(_,i)=>{
@@ -128,7 +148,9 @@ export function PilotConvoyVideo({groupId,groupName,session,disabled}:Props){
      </div>
      <footer className="flex flex-wrap justify-center gap-2">
        <button type="button" className={control} aria-pressed={muted} aria-label={muted?'Mikrofonu aç':'Mikrofonu kapat'} onClick={toggleMic}>{muted?<MicOff size={20}/>:<Mic size={20}/>}</button>
-       <button type="button" className={control} aria-pressed={!camera} aria-label={camera?'Kamerayı kapat':'Kamerayı aç'} onClick={toggleCamera}>{camera?<Video size={20}/>:<VideoOff size={20}/>}</button>
+       <button type="button" className={control} disabled={cameraBusy} aria-pressed={!camera} aria-label={camera?'Kamerayı kapat':'Kamerayı aç'} onClick={toggleCamera}>{camera?<Video size={20}/>:<VideoOff size={20}/>}</button>
+       {camera&&<button type="button" className={control+' disabled:opacity-50'} disabled={cameraBusy} title={cameraLabel(facing)}
+         aria-label={cameraLabel(facing)} onClick={()=>void flipCamera()}><RefreshCw size={20} aria-hidden="true"/> Kamera değiştir</button>}
        <button type="button" className={control+' bg-[#ad2442]'} onClick={close}><PhoneOff size={20}/> Ayrıl</button>
      </footer>
    </dialog>}

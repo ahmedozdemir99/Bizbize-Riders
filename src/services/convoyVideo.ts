@@ -1,3 +1,4 @@
+import {convoyCameraConstraints,switchPilotCamera,type CameraFacing} from './pilotCamera';
 import {api, PilotError, type Session} from './pilot';
 
 export type VideoMember={id:string;name:string;slot:string};
@@ -108,5 +109,7 @@ export function createConvoyVideo(group:string,session:Session,local:MediaStream
    if(running)timer=setTimeout(poll,2400);
  }
  void poll();
- return {stop};
+ return {stop,flip:(target:CameraFacing)=>switchPilotCamera(local,target,
+   ()=>[...others.values()].map(other=>other.pc),()=>running,convoyCameraConstraints),
+   preview:()=>new MediaStream(local.getTracks())};
 }

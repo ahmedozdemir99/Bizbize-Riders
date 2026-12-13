@@ -1,3 +1,5 @@
+import {isRidersAndroid} from '../services/androidPush';
+import {mapForPilotLocation} from '../services/pilotLocation';
 import {useEffect,useId,useRef,useState} from 'react';
 import {ChevronDown,ExternalLink,Map,MapPin,Route} from 'lucide-react';
 
@@ -58,10 +60,11 @@ export function PilotRideMap({loaded,meetingPoint,route,requestOpen=0}:Props) {
     return all;
   },[]);
   const externalStop=stops.find(stop=>stop.meeting)??stops[0];
-  const maps=externalStop?new URL('https://www.google.com/maps/search/'):null;
-  if(maps&&externalStop){
+  const point=externalStop?.position;
+  const maps=externalStop?new URL(point?mapForPilotLocation({latitude:point.lat,longitude:point.lon}):'https://www.google.com/maps/search/'):null;
+  if(maps&&externalStop&&!point){
     maps.searchParams.set('api','1');
-    maps.searchParams.set('query',externalStop.position?`${externalStop.position.lat},${externalStop.position.lon}`:externalStop.name);
+    maps.searchParams.set('query',externalStop.name);
   }
   const target=(stop:Stop)=>stop.position?`${stop.position.lat},${stop.position.lon}`:stop.name;
   const stopsForDirections=stops.map(target).filter((value,index,values)=>!index||value!==values[index-1]);
@@ -118,11 +121,11 @@ export function PilotRideMap({loaded,meetingPoint,route,requestOpen=0}:Props) {
           </li>)}
         </ol>
         {maps&&<div className="space-y-1">
-          <a href={maps.href} target="_blank" rel="noopener noreferrer nofollow"
+          <a href={maps.href} target={isRidersAndroid()?undefined:"_blank"} rel="noopener noreferrer nofollow"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-2.5 text-sm text-[#cde8ff] hover:bg-[#213750]">
             {externalStop.meeting?'Google Maps’te buluşmayı aç':'Google Maps’te ilk durağı aç'}<ExternalLink size={15} aria-hidden="true"/>
           </a>
-          {directions&&<div><a href={directions.href} target="_blank" rel="noopener noreferrer nofollow"
+          {directions&&<div><a href={directions.href} target={isRidersAndroid()?undefined:"_blank"} rel="noopener noreferrer nofollow"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#566987] px-2.5 text-sm text-[#cde8ff] hover:bg-[#213750]">
             Google Maps’te yol tarifi<ExternalLink size={15} aria-hidden="true"/>
           </a></div>}

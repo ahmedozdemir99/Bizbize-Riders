@@ -140,7 +140,7 @@ async function launchWorkerFixture(){
   await locationLink.waitFor();
   const locationUrl=new URL(await locationLink.getAttribute('href'));
   assert.equal(locationUrl.hostname,'www.google.com');
-  assert.equal(locationUrl.searchParams.get('query'),'41.01234,39.76543');
+  assert.equal(locationUrl.searchParams.get('center'),'41.01234,39.76543');
   if(worker){
    await a.getByRole('button',{name:'Paylaşım seçenekleri',exact:true}).click();
    await a.getByRole('button',{name:'Canlı konum',exact:true}).click();

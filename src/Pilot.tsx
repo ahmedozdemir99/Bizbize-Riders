@@ -1,3 +1,4 @@
+import {cameraFacing,cameraLabel,cameraSwitchNotice,oppositeCamera,switchPilotCamera,type CameraFacing} from './services/pilotCamera';
 import {PilotCallStage} from './components/PilotCallStage';
 import {usePilotChatViewport} from './hooks/usePilotChatViewport';
 import {beginNativeCallAudio} from './services/nativeCallAudio';
@@ -153,6 +154,10 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   const [muted,setMuted]=useState(false);
   const [cameraOff,setCameraOff]=useState(false);
   const rtc = useRef<Connected | null>(null);
+  const [facing,setFacing]=useState<CameraFacing>('user');
+  const [cameraBusy,setCameraBusy]=useState(false);
+  const [cameraNote,setCameraNote]=useState('');
+  const cameraJob=useRef<Connected|null>(null);
   const [turn]=useState(()=>createPilotTurnLookup(targetSession=>api('/turn',targetSession,'POST')));
   useEffect(()=>{
     if(session&&(peerId||incoming))turn.prefetch(session);
@@ -180,11 +185,11 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
   function clearRtc(expected?: Connected) {
     if (expected && rtc.current !== expected) return;
     const live = rtc.current;
-    rtc.current = null;
+    rtc.current = null;cameraJob.current=null;
     live?.pc.close();
     live?.local.getTracks().forEach(track=>track.stop());
     callAudio.current?.stop();callAudio.current=null;
-    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setConnectingKind(null);setMuted(false);setCameraOff(false); }
+    if (mounted.current) { setMedia({});setActive(null);setCallStatus('');setConnecting(false);setConnectingKind(null);setMuted(false);setCameraOff(false);setFacing('user');setCameraBusy(false);setCameraNote(''); }
   }
 
   useEffect(() => {
@@ -391,7 +396,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
       // The browser applies only supported ideal capture constraints. Local preview stays muted.
       const local=pendingMedia=await navigator.mediaDevices.getUserMedia({audio:{
         echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},channelCount:{ideal:1}
-      },video:kind==='video'});
+      },video:kind==='video'?{facingMode:{ideal:'user'}}:false});
       const rtcOptions=await config;
       if(captureAttempt.current!==attempt){local.getTracks().forEach(track=>track.stop());return;}
       if(!mounted.current||(invite&&!isLiveInvite(invite)))throw new PilotError(409,'expired');
@@ -412,7 +417,7 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         void api(callPath(own.call.id)+'/signals',session,'POST',{candidate}).catch(()=>{});
       };
       for(const track of local.getTracks())pc.addTrack(track,local);
-      setMedia({local});
+      setFacing(cameraFacing(local.getVideoTracks()[0]));setMedia({local});
       if(invite) {
         setIncoming(null);
         await pc.setRemoteDescription(invite.offer);
@@ -443,6 +448,22 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
       else if(error instanceof DOMException&&error.name==='NotFoundError')setNotice('Bu cihazda erişilebilir bir mikrofon veya kamera bulunamadı.');
       else catchOp(error,'Arama başlatılamadı. İnternet bağlantını kontrol edip tekrar dene.');
     }finally{busyRef.current=false;setBusy('');setConnecting(false);setConnectingKind(null);}
+  }
+
+  async function flipCamera(){
+    const own=rtc.current;
+    if(!own||cameraJob.current||cameraOff||!own.local.getVideoTracks().length)return;
+    cameraJob.current=own;setCameraBusy(true);setCameraNote('');
+    const next=oppositeCamera(facing);
+    try{
+      const result=await switchPilotCamera(own.local,next,()=>[own.pc],()=>rtc.current===own);
+      if(rtc.current!==own)return;
+      if(result==='switched')setFacing(next);
+      setMedia(previous=>({...previous,local:new MediaStream(own.local.getTracks())}));
+      setCameraNote(cameraSwitchNotice(result));
+    }finally{
+      if(cameraJob.current===own){cameraJob.current=null;setCameraBusy(false);}
+    }
   }
 
   async function hangUp() {
@@ -725,12 +746,15 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         onClick={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}>
         {muted?'Mikrofonu aç':'Sessize al'}
       </button>}
+      {showingCall?.kind==='video'&&media.local&&!cameraOff&&<button type="button" disabled={cameraBusy} onClick={()=>void flipCamera()}
+        className="min-h-14 rounded-xl border border-[#7487a6] px-5 disabled:opacity-60">{cameraBusy?'Kamera değişiyor…':cameraLabel(facing)}</button>}
       <button type="button" className="min-h-14 rounded-xl bg-[#b62542] px-6 font-bold"
         onClick={()=>{const end=hangUp();void Promise.race([end,new Promise(resolve=>setTimeout(resolve,900))])
           .finally(()=>void ridersAndroid.lockedClose().catch(()=>{}));}}>
         {showPanel?'Aramayı kapat':'Kapat'}
       </button>
     </div>
+    {cameraNote&&<p role="status">{cameraNote}</p>}
   </main>;
   const callPeerName=showingCall&&session ? peers.find(item=>item.id===otherRider(showingCall,session.user.id))?.name : peer?.name;
   return <main ref={chatViewport} className={'riders-pilot-skin riders-safe-shell overflow-x-hidden text-zinc-100 '+(peer?'riders-chat-viewport':'min-h-dvh')}>
@@ -803,9 +827,9 @@ export default function Pilot({lockedCallOnly=false}:{lockedCallOnly?:boolean}={
         {ringingCall&&<IncomingCallScreen call={ringingCall} caller={callPeerName||'Sürücü'}
           onAccept={()=>void callPeer(ringingCall.kind,ringingCall)} onReject={()=>void reject(ringingCall)} />}
         {showPanel&&<PilotCallStage caller={callPeerName||'Sürücü'} status={callStatus} video={showingCall?.kind==='video'||connectingKind==='video'}
-          media={media} muted={muted} cameraOff={cameraOff} onEnd={()=>void hangUp()}
+          media={media} muted={muted} facing={facing} cameraBusy={cameraBusy} cameraNote={cameraNote} onFlip={()=>void flipCamera()} cameraOff={cameraOff} onEnd={()=>void hangUp()}
           onMute={()=>{const next=!muted;media.local?.getAudioTracks().forEach(track=>{track.enabled=!next;});setMuted(next);}}
-          onCamera={()=>{const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}/>}
+          onCamera={()=>{if(cameraJob.current)return;const next=!cameraOff;media.local?.getVideoTracks().forEach(track=>{track.enabled=!next;});setCameraOff(next);}}/>}
         {!peer&&<PilotInbox key={session.user.id} session={session} visible={homeView==='chats'} onBack={()=>navigate('garage')} onNewChat={()=>setPickerOpen(true)} onSelect={openRider} onRecent={setRecentRiders}/>}
         {peer&&<section className="riders-chat-surface flex flex-1 flex-col overflow-hidden rounded-2xl border border-[#303c53] bg-[#101827]">
           <header className="riders-chat-head">

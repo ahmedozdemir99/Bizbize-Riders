@@ -1,15 +1,17 @@
+import {cameraLabel,type CameraFacing} from '../services/pilotCamera';
 import {useEffect,useRef,useState} from 'react';
-import {Maximize2,Mic,MicOff,Minimize2,Phone,PhoneOff,Video,VideoOff,Volume2} from 'lucide-react';
+import {RefreshCw,Maximize2,Mic,MicOff,Minimize2,Phone,PhoneOff,Video,VideoOff,Volume2} from 'lucide-react';
 import {BrandLogo} from './BrandLogo';
 
 type Props={
  caller:string; status:string; video:boolean; muted:boolean; cameraOff:boolean;
  media:{local?:MediaStream;remote?:MediaStream};
+ facing:CameraFacing;cameraBusy:boolean;cameraNote:string;onFlip:()=>void;
  onEnd:()=>void; onMute:()=>void; onCamera:()=>void;
 };
 const ctl='inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[#627699] bg-[#243653] px-3 py-2 font-medium text-white focus-visible:outline-2';
 
-export function PilotCallStage({caller,status,video,muted,cameraOff,media,onEnd,onMute,onCamera}:Props){
+export function PilotCallStage({caller,status,video,muted,cameraOff,media,facing,cameraBusy,cameraNote,onFlip,onEnd,onMute,onCamera}:Props){
  const [small,setSmall]=useState(false);
  const [audioBlocked,setAudioBlocked]=useState(false);
  const ref=useRef<HTMLDialogElement>(null);
@@ -65,13 +67,16 @@ export function PilotCallStage({caller,status,video,muted,cameraOff,media,onEnd,
        {media.local&&<button type="button" aria-pressed={muted} aria-label={muted?'Mikrofonu aç':'Mikrofonu kapat'} className={ctl} onClick={onMute}>
          {muted?<MicOff size={19}/>:<Mic size={19}/>}
        </button>}
-       {media.local&&video&&<button type="button" aria-pressed={cameraOff} aria-label={cameraOff?'Kamerayı aç':'Kamerayı kapat'} className={ctl} onClick={onCamera}>
+       {media.local&&video&&<button type="button" disabled={cameraBusy} aria-pressed={cameraOff} aria-label={cameraOff?'Kamerayı aç':'Kamerayı kapat'} className={ctl} onClick={onCamera}>
          {cameraOff?<VideoOff size={19}/>:<Video size={19}/>}
        </button>}
+       {media.local&&video&&!cameraOff&&<button type="button" disabled={cameraBusy} aria-label={cameraLabel(facing)} title={cameraLabel(facing)}
+         onClick={onFlip} className={ctl+' disabled:opacity-50'}><RefreshCw size={19} aria-hidden="true"/> Kamera değiştir</button>}
        {audioBlocked&&<button className={ctl} onClick={trySound}><Volume2 size={19}/> Sesi aç</button>}
        <button type="button" className={ctl} aria-label="Aramayı küçült" onClick={()=>setSmall(true)}><Minimize2 size={19}/> Küçült</button>
        <button type="button" className={ctl+' bg-[#ad2442]'} onClick={onEnd}><PhoneOff size={19}/> Aramayı kapat</button>
      </div>
+     {(cameraBusy||cameraNote)&&<p role="status" className="text-sm text-[#ffc8d7]">{cameraBusy?'Kamera değişiyor…':cameraNote}</p>}
    </>}
  </dialog>;
 }

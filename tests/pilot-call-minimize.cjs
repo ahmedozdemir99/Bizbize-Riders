@@ -10,10 +10,25 @@ const peer={id:'22222222-2222-4222-8222-222222222222',name:'Deniz'};
   const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
   await page.addInitScript(({me,backend})=>{
    localStorage.setItem('riders-pilot-session-v1',JSON.stringify({url:backend,session:{user:me,token:'fixture'}}));
-   window.openPCs=0;window.closedPCs=0;
-   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>new MediaStream()}});
+   window.openPCs=0;window.closedPCs=0;window.cameras=[];
+   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async({audio,video})=>{
+    if(!video)return new MediaStream();
+    const facing=video.facingMode.exact||video.facingMode.ideal;
+    if(facing==='environment'&&window.rejectCamera){
+      window.rejectCamera=false;
+      throw new DOMException('Single camera', 'NotReadableError');
+    }
+    if(video.facingMode.exact&&audio!==false)throw Error('Camera switch must not request microphone');
+    const canvas=document.createElement('canvas');canvas.getContext('2d').fillRect(0,0,20,20);
+    const stream=canvas.captureStream(),track=stream.getVideoTracks()[0];
+    track.getSettings=()=>({facingMode:facing,deviceId:facing});
+    window.cameras.push(track);
+    return stream;
+   }}});
    window.RTCPeerConnection=class {
-    constructor(){window.openPCs++;}
+    constructor(){window.openPCs++;this.senders=[];window.currentPeer=this;}
+    addTrack(track){this.senders.push({track,replaceTrack:async function(next){this.track=next;}});}
+    getSenders(){return this.senders;}
     async createOffer(){return{type:'offer',sdp:'v=0'};}
     async setLocalDescription(value){this.localDescription={toJSON:()=>value};}
     close(){window.closedPCs++;}
@@ -60,6 +75,21 @@ const peer={id:'22222222-2222-4222-8222-222222222222',name:'Deniz'};
   await page.waitForFunction(()=>window.closedPCs===1);
   assert.equal(await page.getByRole('textbox',{name:'Mesaj',exact:true}).inputValue(),'Arama sırasında taslak');
   assert.equal(ended,1);
+  assert.equal(await stage.getByRole('button',{name:'Arka kameraya geç'}).count(),0);
+  await page.getByRole('button',{name:'Görüntülü ara',exact:true}).click();
+  await stage.getByRole('button',{name:'Arka kameraya geç',exact:true}).waitFor();
+  await page.evaluate(()=>{window.rejectCamera=true;});
+  await stage.getByRole('button',{name:'Arka kameraya geç',exact:true}).click();
+  await stage.getByRole('button',{name:'Ön kameraya geç',exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.cameras.map(t=>t.readyState)),['ended','live']);
+  assert.equal(await page.evaluate(()=>window.currentPeer.getSenders()[0].track.getSettings().facingMode),'environment');
+  await stage.getByRole('button',{name:'Ön kameraya geç',exact:true}).click();
+  await stage.getByRole('button',{name:'Arka kameraya geç',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.currentPeer.getSenders()[0].track.getSettings().facingMode),'user');
+  assert.equal(sent,2);
+  await stage.getByRole('button',{name:'Aramayı kapat'}).click();
+  await page.waitForFunction(()=>window.cameras.every(t=>t.readyState==='ended'));
+  console.log('PASS: front/back and single-camera retry update the existing sender; tracks release on hang-up.');
   console.log('PASS: full-screen call blocks chat, explicit minimize/reopen keeps one connection, then hang-up restores unsent draft.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

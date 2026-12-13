@@ -59,7 +59,7 @@ const time=new Date(Date.now()+86400000).toISOString();
   assert.equal(await drawing.locator('circle').count(),3);
   assert.equal(await drawing.locator('g[stroke-dasharray] line').count(),1,'unknown location between known stops must not be drawn as a connected road');
   const google=geographic.getByRole('link',{name:'Google Maps’te buluşmayı aç'});
-  assert.equal(new URL(await google.getAttribute('href')).searchParams.get('query'),'40.99901,39.72102');
+  assert.equal(new URL(await google.getAttribute('href')).searchParams.get('center'),'40.99901,39.72102');
   assert((await google.getAttribute('rel')).includes('noreferrer'));
   await back();
   const schematic=await open('Şematik Kortej');

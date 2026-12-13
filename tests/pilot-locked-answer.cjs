@@ -64,7 +64,7 @@ const lockedUrl=new URL('/riders-locked-call.html?chat=should-not-open',pageUrl)
    await accepted;
    assert.equal(patched,1);
    if(reply==='accept'){
-    assert.equal(await page.evaluate(()=>window.capture.video),kind==='video');
+    assert.deepEqual(await page.evaluate(()=>window.capture.video),kind==='video'?{facingMode:{ideal:'user'}}:false);
     assert.equal(await page.evaluate(()=>window.capture.audio.echoCancellation.ideal),true);
     await page.getByRole('button',{name:'Aramayı kapat'}).waitFor();
    }else{

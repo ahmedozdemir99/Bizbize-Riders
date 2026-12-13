@@ -1,3 +1,4 @@
+import {isRidersAndroid} from '../services/androidPush';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {ExternalLink,Radio} from 'lucide-react';
 import {convoyViewport,districtOutline,loadConvoyDistricts,visibleDistricts,type MapDistrict} from '../services/convoyMapGeometry';
@@ -66,7 +67,7 @@ export function PilotLocationMapPreview({location,mode='static',compact=false,sh
  const size=compact?'w-36 rounded-lg':mode==='live'?'w-44 shrink-0 rounded-xl sm:w-56':'w-64 rounded-xl';
  return <div ref={ref} className={size+' max-w-full overflow-hidden border border-[#58748b] bg-[#182c3e]'}>
   {showLink?<a className="relative block focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-white"
-    aria-label="Google Maps’te aç" href={mapForPilotLocation(location)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+    aria-label="Google Maps’te aç" href={mapForPilotLocation(location)} target={isRidersAndroid()?undefined:"_blank"} rel="noopener noreferrer" referrerPolicy="no-referrer">
    {art}<span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-[#152635] px-1.5 py-1 text-[10px] font-semibold text-[#eafff5]"><ExternalLink size={compact?10:12} aria-hidden="true"/>{!compact&&'Google Maps’te aç'}</span>
   </a>:art}
   <div id={id+'status'} className={compact?'sr-only':'px-2 py-1 text-[10px] text-[#c8dcec]'}>
