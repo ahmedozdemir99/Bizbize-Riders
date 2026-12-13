@@ -32,8 +32,8 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   await mascot.waitFor();
   await p.waitForFunction(()=>document.querySelector('[data-vinvin-mascot="motor"]')?.naturalWidth===320);
   assert((await mascot.boundingBox())?.width>=39);
-  const neutral=el=>{const triplet=getComputedStyle(el).backgroundColor.match(/\d+/g)?.slice(0,3).map(Number);return triplet?.length===3&&triplet[2]>triplet[1]&&triplet[1]>triplet[0];};
-  assert(await garage.getByRole('button',{name:'Vınvın sürüş asistanı'}).evaluate(neutral));
+  const lightBlue=el=>{const triplet=getComputedStyle(el).backgroundColor.match(/\d+/g)?.slice(0,3).map(Number);return triplet?.length===3&&triplet[2]-triplet[0]>=60&&triplet[1]-triplet[0]>=35;};
+  assert(await garage.getByRole('button',{name:'Vınvın sürüş asistanı'}).evaluate(lightBlue));
 
 
   const hero=await garage.boundingBox();
@@ -74,10 +74,10 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   const cockpitVin=cockpit.getByRole('button',{name:'Vınvın sürüş asistanı',exact:true});
   assert.equal(await cockpitVin.locator('[data-vinvin-mic]').count(),1);
   assert.equal(await cockpitVin.locator('[data-vinvin-mascot="motor"]').getAttribute('src'),'/vinvin-moto-v1.webp');
-  assert(await cockpitVin.evaluate(neutral));
+  assert(await cockpitVin.evaluate(lightBlue));
   await cockpitVin.click();
   const vinDialog=p.getByRole('dialog',{name:'Vınvın',exact:true});
-  assert(await vinDialog.locator('.riders-vinvin-surface').evaluate(neutral));
+  assert(await vinDialog.locator('.riders-vinvin-surface').evaluate(lightBlue));
   await vinDialog.getByRole('button',{name:'Vınvın’ı kapat'}).click();
 
 
