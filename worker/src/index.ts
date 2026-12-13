@@ -92,8 +92,11 @@ async function initializeWebSchema(env:Env){
   }
   webSchemaReady=true;
 }
+// Reversible pilot pause: remove this gate and restore the prior Wrangler routes to resume.
+const RIDERS_PAUSED=true;
 export default {
   async fetch(request:Request,env:Env,ctx:Context) {
+    if(RIDERS_PAUSED)return Response.json({error:'riders_paused'},{status:503,headers:{'cache-control':'no-store'}});
     try{
       const url=new URL(request.url);
       if(request.method==='GET'&&url.pathname==='/v1/health'&&['ride-groups','web-expansion','live-location','personal-controls','deletion-controls','command-upcoming','message-tools','device-pair','group-video'].includes(url.searchParams.get('feature')||'')){
@@ -114,6 +117,7 @@ export default {
     catch{return Response.json({error:'service_unavailable'},{status:503,headers:{'cache-control':'no-store'}});}
   },
   scheduled(_controller:unknown,env:Env,ctx:Context) {
+    if(RIDERS_PAUSED)return;
     ctx.waitUntil((async()=>{
       const {notifier,db}=setup(env);
       await notifier.drain();
