@@ -24,7 +24,7 @@ const stub:typeof fetch=async (input,init)=>{
  assert.equal(url.pathname,'/v1beta/models/'+ridGeminiModel+':generateContent');
  assert.equal(url.search,'');
  assert.equal(init?.method,'POST');
- assert.equal(init?.redirect,'error');
+ assert.equal(init?.redirect,'manual');
  assert.equal(init?.credentials,'omit');
  assert(init?.signal instanceof AbortSignal);
  const headers=new Headers(init?.headers);
@@ -55,6 +55,20 @@ assert(authLoader);
 assert.equal(await authLoader(prompt),'Örnek cevap');
 assert(newAuthReached);
 assert.equal(createRidGeminiLoader({...allow,RID_GEMINI_API_KEY:authKey+'\r\nX-Test: injected'},stub),null);
+const previousFetch=globalThis.fetch;
+try{
+ let attempts=0;
+ globalThis.fetch=async function(this:unknown,_input,init){
+  assert.equal(this,globalThis);
+  assert.equal(init?.redirect,'manual');
+  attempts++;
+  return attempts===1?Response.json(canned):Response.redirect('https://other.invalid/',302);
+ };
+ const bound=createRidGeminiLoader(allow)!;
+ assert.equal(await bound(prompt),'Örnek cevap');
+ assert.equal(await bound(prompt),null);
+ assert.equal(attempts,2);
+}finally{globalThis.fetch=previousFetch;}
 const load=createRidGeminiLoader(allow,stub)!;
 assert.equal(await load('abc\0xyz'),null);
 assert.equal(await load(prompt),'Örnek cevap');
