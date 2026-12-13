@@ -387,11 +387,7 @@ export const WeatherWidget: React.FC<{manualGps?:boolean; cockpit?:boolean; comp
         <div className="riders-instrument-meter" aria-hidden="true"/>
         <div className="riders-dial-meta"><Wind size={14} aria-hidden="true"/><strong>{weather?weather.wind+' km/sa':'—'}</strong><span>Rüzgâr</span></div>
         <p className="riders-dial-status">{weather?weather.condition+' · '+weather.locationName:unavailable?'Veri alınamadı':loading?'Güncelleniyor…':'Konum seç'}</p>
-        <div className={compact&&unavailable?'riders-home-weather-actions':'contents'}>
-          <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>setIsLocationModalOpen(true)}><MapPin size={15} aria-hidden="true"/>Konumu seç</button>
-          {compact&&unavailable&&<button type="button" className="riders-home-weather-retry" aria-label="Hava durumunu yeniden dene" title="Hava durumunu yeniden dene"
-            onClick={()=>void fetchWeather(true)} disabled={isRefreshing}><RefreshCw size={14} aria-hidden="true"/></button>}
-        </div>
+        <button type="button" title="Konumu seç" className="riders-bay-control riders-dial-button" onClick={()=>setIsLocationModalOpen(true)}><MapPin size={15} aria-hidden="true"/><span className="riders-dial-action-label">Konumu seç</span></button>
         {unavailable&&!compact&&<button type="button" className="riders-retry-weather" onClick={()=>void fetchWeather(true)} disabled={isRefreshing}>Tekrar dene</button>}
       </article>:weather&&<>
       {/* Main Weather Card */}

@@ -573,17 +573,44 @@ html:has(.riders-pilot-skin)::-webkit-scrollbar-thumb:hover,
 .riders-call-minimized {flex-shrink:0;}
 
 
-/* Keep both home widgets in one row without the full cockpit surround. */
-.riders-home-dials .riders-dial-grid {gap:.5rem;}
-.riders-home-dials .riders-dial-card {gap:.25rem;padding:.55rem;border-radius:.84rem;background:linear-gradient(150deg,#1a2538,#121927);box-shadow:none;}
-.riders-home-dials .riders-dial-head svg {width:15px;height:15px;}
+/* Give the garage visual priority; home instruments are a compact summary. */
+.riders-garage-hero {display:flex;flex-direction:column;justify-content:center;min-height:15.75rem;padding:1.25rem clamp(.8rem,4vw,1.55rem);gap:.8rem;}
+.riders-garage-hero .riders-garage-body {min-height:6.85rem;}
+.riders-garage-hero .riders-garage-title {font-size:clamp(2.05rem,9.25vw,4.2rem);line-height:1.02;}
+.riders-garage-hero .riders-garage-footer {display:grid;margin-top:0;gap:.6rem;}
+.riders-garage-hero .riders-garage-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:0;}
+.riders-garage-hero .riders-garage-actions>button {min-height:3.35rem;min-width:0;padding:.45rem .25rem;gap:.32rem;font-size:clamp(.76rem,3.55vw,.94rem);}
+.riders-garage-hero .riders-garage-actions>button svg {flex:none;}
+.riders-garage-hero .riders-garage-action svg:last-child {width:.78rem;}
+.riders-garage-hero .riders-quick-chat {margin-top:0;}
+@media(max-width:350px){
+ .riders-garage-hero .riders-garage-title {font-size:1.95rem;}
+ .riders-garage-hero .riders-garage-logo {width:3.3rem;}
+ .riders-garage-hero .riders-rid-button {width:3.1rem;}
+}
+.riders-home-dials .riders-dial-grid {gap:.45rem;}
+.riders-home-dials .riders-dial-card {
+ display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto repeat(3,auto);column-gap:.25rem;row-gap:.12rem;
+ padding:.45rem .5rem;border-radius:.8rem;background:linear-gradient(150deg,#1a2538,#121927);box-shadow:none;
+}
+.riders-home-dials .riders-dial-head {grid-column:1/-1;}
+.riders-home-dials .riders-dial-head svg {width:14px;height:14px;}
+.riders-home-dials .riders-dial-head h3 {font-size:.71rem;}
 .riders-home-dials .riders-speed-art,.riders-home-dials .riders-instrument-meter {display:none;}
 .riders-home-dials .riders-speed-display {display:block;min-height:0;margin:0;}
-.riders-home-dials .riders-speed-display .riders-dial-number {position:static;transform:none;padding:.1rem 0;background:none;gap:.35rem;}
-.riders-home-dials .riders-speed-display .riders-dial-number strong {font-size:1.75rem;}
-.riders-home-dials .riders-dial-status {min-height:1rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
-.riders-home-dials .riders-dial-button {background:transparent;}
-.riders-home-weather-actions {display:flex;gap:.2rem;margin-top:auto;}
-.riders-home-weather-actions .riders-dial-button {flex:1;min-width:0;line-height:1.15;}
-.riders-home-weather-actions .riders-dial-button svg {display:none;}
-.riders-home-weather-retry {display:grid;place-items:center;min-width:44px;min-height:44px;color:#b4d1f4;border:1px solid #304060;border-radius:.58rem;}
+.riders-home-dials :is(.riders-speed-display,.riders-dial-card>.riders-dial-number) {grid-column:1;grid-row:2;min-width:0;}
+.riders-home-dials .riders-speed-display .riders-dial-number {position:static;transform:none;padding:0;background:none;gap:.28rem;}
+.riders-home-dials .riders-dial-number {padding:0;}
+.riders-home-dials .riders-dial-number strong {font-size:1.37rem;}
+.riders-home-dials .riders-dial-meta {grid-column:1;grid-row:3;min-width:0;gap:.18rem;flex-wrap:nowrap;font-size:.65rem;white-space:nowrap;}
+.riders-home-dials .riders-dial-meta svg {width:11px;height:11px;}
+.riders-home-dials .riders-dial-meta span,.riders-home-dials .riders-dial-action-label {
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+.riders-home-dials .riders-dial-status {
+ grid-column:1/-1;grid-row:4;min-height:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem;
+}
+.riders-home-dials .riders-dial-button {
+ grid-column:2;grid-row:2/4;align-self:center;margin:0;width:44px;min-height:44px;padding:0;background:#17253c;
+}
+.riders-home-dials .riders-dial-button svg {width:17px;height:17px;}

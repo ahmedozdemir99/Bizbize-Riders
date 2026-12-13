@@ -420,7 +420,7 @@ export const SpeedometerWidget: React.FC<SpeedometerWidgetProps> = ({
     </div>
     <div className="riders-dial-meta"><Route size={14} aria-hidden="true"/><strong>{formatDistanceDisplay(distanceMeters)}</strong><span>Mesafe</span></div>
     <p className="riders-dial-status">{!isTracking?'GPS kapalı':gpsStatus==='denied'?'Konum izni gerekli':gpsStatus==='active'?formatTimer(elapsedSec):'GPS aranıyor'}</p>
-    <button type="button" className="riders-bay-control riders-dial-button" onClick={()=>isTracking?executeSendRideSummary():handleStartRide(false)}>{isTracking?<Square size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{isTracking?'Ölçümü bitir':'Ölçümü başlat'}</button>
+    <button type="button" className="riders-bay-control riders-dial-button" title={isTracking?'Ölçümü bitir':'Ölçümü başlat'} onClick={()=>isTracking?executeSendRideSummary():handleStartRide(false)}>{isTracking?<Square size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}<span className="riders-dial-action-label">{isTracking?'Ölçümü bitir':'Ölçümü başlat'}</span></button>
   </article>;
 
   return (

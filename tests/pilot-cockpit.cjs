@@ -24,10 +24,16 @@ const url=process.env.PILOT_TEST_URL||'http://127.0.0.1:3873';
   await speed.getByText('GPS kapalı').waitFor();
   const left=await speed.boundingBox(),right=await weather.boundingBox();
   assert(left&&right&&left.y===right.y&&left.x+left.width<right.x,'widgets stay in one row');
-  assert(left.height<186&&right.height<186,'home widgets are small');
+  assert(left.height<=112&&right.height<=112,'home widgets are small');
   assert.equal(await cockpit.getByRole('heading',{name:'Sürüş araçları'}).count(),0);
 
   const garage=p.getByRole('region',{name:'Riders garajı'});
+  const hero=await garage.boundingBox();
+  assert(hero&&hero.height>=250&&hero.height>left.height*2,'garage is the primary card');
+  const actionBounds=await Promise.all(['Kortejler','Yeni sohbet'].map(name=>garage.getByRole('button',{name,exact:true}).boundingBox()));
+  assert(actionBounds.every(box=>box&&box.height>=53)&&actionBounds[0].y===actionBounds[1].y
+    &&Math.abs(actionBounds[0].width-actionBounds[1].width)<2,'equal, prominent actions on one row');
+
   assert.equal(await garage.locator('.riders-garage-logo').count(),1);
   const silhouette=garage.locator('.riders-garage-watermark');
   const art=await silhouette.boundingBox(), controls=await garage.getByRole('button',{name:'Kortejler'}).boundingBox();

@@ -9,7 +9,7 @@ import { PilotNewChatButton } from './PilotInbox';
 export function PilotGarage({name,online,disabled,onGroups,onNewChat,recent=[],onRecent,ridRef,ridOpen,onRid}:{
   name:string;online:boolean|null;disabled:boolean;onGroups:()=>void;onNewChat:()=>void;recent?:Rider[];onRecent?:(rider:Rider)=>void;ridRef:Ref<HTMLButtonElement>;ridOpen:boolean;onRid:()=>void;
 }) {
-  return <section className="riders-garage mb-3" aria-label="Riders garajı">
+  return <section className="riders-garage riders-garage-hero mb-1" aria-label="Riders garajı">
     <div className="riders-garage-grid" aria-hidden="true"/>
     <ChainEdge/>
     <div className="riders-garage-body">
